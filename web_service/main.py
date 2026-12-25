@@ -16,14 +16,20 @@ from web_service import bodies, core, namespaces, routes, sign_in, topics
 
 _log = logging.getLogger(__name__)
 
+# Every SDK before 0.6 calls routes that are gone.
+_NO_ROUTE = (
+    'There is no such route. If you use diaspora-event-sdk, upgrade it to '
+    '0.6 or later'
+)
+
 # The reply to each error that does not come from the service itself. A number
 # is a status of FastAPI. A class also covers its subclasses, unless they have
 # a line of their own.
 _ERRORS: dict[int | type[Exception], tuple[core.ErrorCode, str]] = {
     400: (core.ErrorCode.INVALID_REQUEST, 'The body is not JSON'),
     401: (core.ErrorCode.NOT_SIGNED_IN, 'The request has no Globus token'),
-    404: (core.ErrorCode.NOT_FOUND, 'There is no such route'),
-    405: (core.ErrorCode.NOT_FOUND, 'There is no such route'),
+    404: (core.ErrorCode.NOT_FOUND, _NO_ROUTE),
+    405: (core.ErrorCode.NOT_FOUND, _NO_ROUTE),
     413: (
         core.ErrorCode.TOO_LARGE,
         f'The body is over {core.MAX_BODY_BYTES} bytes',
