@@ -85,7 +85,8 @@ async def userinfo(
     return {'sub': token}
 
 
-def _create_table() -> None:
+def create_table() -> None:
+    """Creates the table of the service."""
     boto3.client('dynamodb').create_table(
         TableName=namespaces.TABLE,
         KeySchema=[{'AttributeName': 'name', 'KeyType': 'HASH'}],
@@ -113,7 +114,7 @@ if __name__ == '__main__':
     os.environ['AWS_ACCESS_KEY_ID'] = 'test'
     os.environ['AWS_SECRET_ACCESS_KEY'] = 'test'
     moto.mock_aws().start()
-    _create_table()
+    create_table()
     _wait_for_groups(servers.split(','))
     app = main.create_app(
         sign_in.GlobusSignIn(SERVICE_ID, 'secret'),
