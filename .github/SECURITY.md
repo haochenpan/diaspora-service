@@ -13,8 +13,8 @@ with it.
 
 - The web service's API: the code in this repository and its running
   deployment.
-- The Kafka console (the Diaspora Admin Console) and its startup script
-  in `docs/kafka-console/`.
+- The Kafka console (the Diaspora Admin Console) and its launch script,
+  `deploy/kafka-console.sh`.
 
 The console runs [kafbat-ui](https://github.com/kafbat/kafka-ui). Report a
 vulnerability in kafbat-ui itself to that project; report here a problem in
