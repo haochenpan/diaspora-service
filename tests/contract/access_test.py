@@ -1,7 +1,6 @@
 """Signing in, access keys for Kafka, and the form of every error."""
 
 import time
-import uuid
 
 import httpx
 import pytest
@@ -11,7 +10,12 @@ from tests.contract import users
 
 @pytest.mark.parametrize(
     'authorization',
-    [None, 'Bearer', 'Bearer expired', f'Bearer other:{uuid.uuid4()}'],
+    [
+        None,
+        'Bearer',
+        'Bearer expired',
+        'Bearer other:3f0c6f6e-7b1c-4d3a-9f53-0a4f1c1d2e3b',
+    ],
 )
 def test_request_without_a_valid_token(
     url: str, authorization: str | None
