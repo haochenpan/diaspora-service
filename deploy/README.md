@@ -6,37 +6,34 @@ chapter "Operations" of the
 explains what runs where, how a deployment works, and how to go back.
 
 You need bash or zsh, `jq`, the GitHub CLI in a checkout of this repository, and
-the AWS CLI with an administrator's credentials. The AWS commands were tried on a
-simulated AWS, and not yet on the real one.
+the AWS CLI with an administrator's credentials. The commands that change
+something were tried only on stand-ins.
 
 ## Deploy and check
 
-A merge to `main` that changes code deploys by itself. Then skip the first
-command.
-
-1. Deploy `main`, and wait:
+1. Deploy `main`, and wait. After a merge that changes code, leave out the first
+   command:
 
     ```bash
     gh workflow run deployment.yml --ref main
-    gh run list --workflow deployment.yml --limit 3
-    gh run watch <run-id> --exit-status
+    gh run watch --exit-status $(gh run list --workflow deployment.yml \
+      --limit 1 --json databaseId --jq '.[].databaseId')
     ```
 
-    Your run is the newest one, and it is not `completed`. If it is missing,
-    list the runs again.
+    It ends with `completed with 'success'`. If it says that the run has already
+    completed, yours has not started yet. Run the second command again.
 
-2. Compare the version with the commit that you deployed:
+2. Show the version:
 
     ```bash
     curl -sS https://diaspora-web-service.qpp943wkvr7b2.us-east-1.cs.amazonlightsail.com/openapi.json |
       jq -r .info.version
     ```
 
-    It prints a number and the first 12 characters of the commit, such as
+    It ends with the first 12 characters of the commit, as in
     `0.10.0+a0f5e60d1c2b`.
 
-3. Write two records and read them, since the page of the service also opens
-   without AWS and Kafka. Run this in Python, with the
+3. Write and read, in Python with the
    [SDK](https://github.com/globus-labs/diaspora-event-sdk):
 
     ```python
@@ -45,18 +42,16 @@ command.
     client = Client()
     topic = f'{client.namespace}.deploy-check'
     client.create_topic(topic)
-    client.produce(topic, 'over HTTP')
-    with KafkaProducer() as producer:
-        producer.send(topic, 'over Kafka').get(30)
-    print([record.value for record in client.read(topic, 0)[0]])
-    client.delete_topic(topic)
+    try:
+        client.produce(topic, 'over HTTP')
+        with KafkaProducer() as producer:
+            producer.send(topic, 'over Kafka').get(30)
+        print([record.value for record in client.read(topic, 0)[0]])
+    finally:
+        client.delete_topic(topic)
     ```
 
     It prints `['over HTTP', 'over Kafka']`.
-
-If the run fails, the old version still answers. If it fails while it waits for
-the deployment to become active, read the log. Its last line names a missing
-setting, or the addresses of Kafka that did not answer.
 
 ## Read the log
 
@@ -81,6 +76,13 @@ service_log() {
 }
 ```
 
+If a deployment does not become active, the last lines of the log say why:
+
+- `Unable to bootstrap from` means that Kafka is down, or that it refused the
+  AWS key or the rights of the service.
+- `Invalid endpoint` means that the region is empty.
+- `KeyError` names a setting that `deployment.yml` does not pass on.
+
 ## Find the cause of a 502
 
 A user who gets 502 sees only `Globus failed`, `AWS failed` or `Kafka failed`.
@@ -93,30 +95,30 @@ service_log 2026-12-26T07:00:00Z | grep -E '(Globus|AWS|Kafka) failed$|(Error|Ex
 | Words | The error has | What to do |
 | --- | --- | --- |
 | `Globus failed` | `401` | Globus refuses `SERVER_SECRET`. [Replace it](#replace-the-globus-secret). |
-| `Globus failed` | Anything else | Globus is down, or cannot be reached. Wait. |
 | `AWS failed` | `AccessDenied` | The service lacks a right, or the role does not trust its AWS user. [Give the rights](#change-the-rights-in-aws) again. |
 | `AWS failed` | `UnrecognizedClientException` or `InvalidClientTokenId` | The AWS key of the service is inactive or deleted. [Replace it](#replace-the-aws-key). |
+| `Globus failed` or `AWS failed` | Anything else | Globus or AWS is down, or cannot be reached. Wait. |
 | `Kafka failed` | `ClusterAuthorizationFailedError` | The service lacked `WriteDataIdempotently` when it started. It asks only once, and refuses every write from then on. Give the rights again, wait a minute, and [deploy](#deploy-and-check). |
 | `Kafka failed` | `TopicAuthorizationFailedError` or `GroupAuthorizationFailedError` | The service lacks a right on topics or groups. Give the rights again. |
-| `Kafka failed` | Anything else, such as `KafkaTimeoutError`, `InvalidReplicationFactorError` or `Kafka did not finish within 30 seconds` | A broker is down or slow. [Wait for it](#wait-for-a-broker). |
+| `Kafka failed` | Anything else, such as `KafkaTimeoutError`, `InvalidReplicationFactorError` or `Kafka did not finish within 30 seconds` | A broker is down or slow. [Look for an update](#when-amazon-updates-a-broker). |
 
 A 500 is a mistake in the code of the service. The log has it after
 `Exception in ASGI application`.
 
-## Wait for a broker
+## When Amazon updates a broker
 
 Amazon
 [updates the two brokers](https://docs.aws.amazon.com/msk/latest/developerguide/patching-impact.html)
-one at a time. While one is down, reading works, but writing records, committing
-offsets and creating topics get 502. This ends by itself a few seconds after the
-broker is back. An update has the type `SECURITY_PATCHING` in this list:
+about once a month, one at a time, in about two hours. Some requests get 502
+meanwhile. It ends by itself. An update has the type `SECURITY_PATCHING` among
+the last three operations:
 
 ```bash
-CLUSTER_ARN=$(aws kafka list-clusters-v2 --region us-east-1 \
-  --cluster-name-filter diaspora --query 'ClusterInfoList[0].ClusterArn' --output text)
-aws kafka list-cluster-operations-v2 --region us-east-1 --cluster-arn "$CLUSTER_ARN" \
-  --query 'ClusterOperationInfoList[].[OperationType,OperationState,StartTime,EndTime]' \
-  --output table
+CLUSTER_ARN=$(aws kafka list-clusters-v2 --region us-east-1 --output text \
+  --query "ClusterInfoList[?ClusterName=='diaspora'].ClusterArn")
+aws kafka list-cluster-operations-v2 --region us-east-1 --output table \
+  --cluster-arn "$CLUSTER_ARN" \
+  --query 'sort_by(ClusterOperationInfoList,&StartTime)[-3:].[OperationType,OperationState,StartTime,EndTime]'
 ```
 
 If only creating and deleting topics stalls, and both brokers run, look at their
@@ -127,40 +129,45 @@ If only creating and deleting topics stalls, and both brokers run, look at their
 An AWS user can have two keys, so the old one works until the service has the new
 one.
 
-1. Show the key that the service uses now, and then all keys of its user. If there
-   are two, delete the other one, as in step 5.
+1. Show the key that the service uses, and then all keys of its user. The first
+   key must also be in the list. If the list has another one, delete that one, as
+   in step 5.
 
     ```bash
-    SERVICE_USER=diaspora-web-service-container
     aws lightsail get-container-services --region us-east-1 \
       --service-name diaspora-web-service --output text \
       --query 'containerServices[0].currentDeployment.containers.flask.environment.AWS_ACCESS_KEY_ID'
-    aws iam list-access-keys --user-name $SERVICE_USER \
+    aws iam list-access-keys --user-name diaspora-web-service-container \
       --query 'AccessKeyMetadata[].[AccessKeyId,Status,CreateDate]' --output text
     ```
 
 2. Create a key and store it. Nothing prints it.
 
     ```bash
-    key=$(aws iam create-access-key --user-name $SERVICE_USER \
-      --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text)
-    cut -f1 <<< "$key" | tr -d '\n' | gh secret set DOCKER_AWS_ACCESS_KEY_ID
-    cut -f2 <<< "$key" | tr -d '\n' | gh secret set DOCKER_AWS_SECRET_ACCESS_KEY
-    unset key
+    aws iam create-access-key --user-name diaspora-web-service-container --output json |
+      jq -r '.AccessKey | "DOCKER_AWS_ACCESS_KEY_ID=\(.AccessKeyId)",
+        "DOCKER_AWS_SECRET_ACCESS_KEY=\(.SecretAccessKey)"' |
+      gh secret set --env-file -
     ```
 
+    If it prints an error, list the keys again, delete the new one if there is
+    one, and repeat this step before anybody deploys.
+
 3. [Deploy and check](#deploy-and-check).
-4. Turn the old key off, and check again. `--status Active` turns it back on.
+4. If the check passed, turn the old key off, and check again. `--status Active`
+   turns it back on.
 
     ```bash
-    aws iam update-access-key --user-name $SERVICE_USER \
+    aws iam update-access-key --user-name diaspora-web-service-container \
       --access-key-id <old-key-id> --status Inactive
     ```
 
-5. A few days later, delete it:
+5. A few days later, delete it. You then cannot go back to a version that was
+   deployed with the old key.
 
     ```bash
-    aws iam delete-access-key --user-name $SERVICE_USER --access-key-id <old-key-id>
+    aws iam delete-access-key --user-name diaspora-web-service-container \
+      --access-key-id <old-key-id>
     ```
 
 ## Replace the Globus secret
@@ -168,52 +175,47 @@ one.
 1. In the [developer settings of Globus](https://app.globus.org/settings/developers),
    open the client whose ID is `SERVER_CLIENT_ID`, and add a client secret. Keep
    the client itself, since the token of every user is for its ID.
-2. Store the secret. The command asks for it.
+2. Store the secret. Do this in a terminal, where the command asks for it. An
+   agent or a script without input would store an empty one.
 
     ```bash
     gh secret set DOCKER_SERVER_SECRET
     ```
 
 3. [Deploy and check](#deploy-and-check).
-4. Delete the old secret in Globus.
+4. If the check passed, delete the old secret in Globus.
 
 ## Change the rights in AWS
 
 `deploy/iam/` holds three policies: the rights of the service's AWS user, the
-rights of the role that all access keys come from, and who may use that role.
-After a change there, give them to AWS from the root of the repository:
+rights of the role that all access keys come from, and who may use that role. If
+new code needs a new right, give it to AWS from the branch of that code, before
+you merge. If you take a right away, do it after the deployment.
 
-1. Fill in the account and the cluster, and look at the result:
+Run this from the root of the repository:
 
-    ```bash
-    CLUSTER_ARN=$(aws kafka list-clusters-v2 --region us-east-1 \
-      --cluster-name-filter diaspora --query 'ClusterInfoList[0].ClusterArn' --output text)
-    IFS=:/ read -r _ _ _ REGION ACCOUNT_ID _ CLUSTER_NAME CLUSTER_UUID <<< "$CLUSTER_ARN"
-    render() {
-      sed -e "s/<region>/$REGION/g" -e "s/<account-id>/$ACCOUNT_ID/g" \
-        -e "s/<cluster-name>/$CLUSTER_NAME/g" -e "s/<cluster-uuid>/$CLUSTER_UUID/g" "$1"
-    }
-    render deploy/iam/service-policy.json | grep arn:
-    ```
+```bash
+CLUSTER_ARN=$(aws kafka list-clusters-v2 --region us-east-1 --output text \
+  --query "ClusterInfoList[?ClusterName=='diaspora'].ClusterArn")
+IFS=:/ read -r _ _ _ REGION ACCOUNT_ID _ CLUSTER_NAME CLUSTER_UUID <<< "$CLUSTER_ARN"
+render() {
+  sed -e "s/<region>/$REGION/g" -e "s/<account-id>/$ACCOUNT_ID/g" \
+    -e "s/<cluster-name>/$CLUSTER_NAME/g" \
+    -e "s/<cluster-uuid>/${CLUSTER_UUID:?The cluster was not found}/g" "$1"
+}
 
-    It prints five ARNs. Go on only if each one names the account, and the last
-    three name the cluster.
+aws iam put-user-policy --user-name diaspora-web-service-container \
+  --policy-name diaspora-web-service \
+  --policy-document "$(render deploy/iam/service-policy.json)"
+aws iam put-role-policy --role-name diaspora-kafka-client \
+  --policy-name diaspora-kafka-client \
+  --policy-document "$(render deploy/iam/kafka-role-policy.json)"
+aws iam update-assume-role-policy --role-name diaspora-kafka-client \
+  --policy-document "$(render deploy/iam/kafka-role-trust-policy.json)"
+```
 
-2. Replace the three policies in AWS:
-
-    ```bash
-    aws iam put-user-policy --user-name diaspora-web-service-container \
-      --policy-name diaspora-web-service \
-      --policy-document "$(render deploy/iam/service-policy.json)"
-    aws iam put-role-policy --role-name diaspora-kafka-client \
-      --policy-name diaspora-kafka-client \
-      --policy-document "$(render deploy/iam/kafka-role-policy.json)"
-    aws iam update-assume-role-policy --role-name diaspora-kafka-client \
-      --policy-document "$(render deploy/iam/kafka-role-trust-policy.json)"
-    ```
-
-    The commands print nothing. To undo them, run them again with the files of
-    the commit before.
+If it works, it prints nothing. To undo it, run it again with the files of the
+commit before.
 
 ## Change a limit
 
@@ -232,58 +234,42 @@ a limit of their own:
 ## Change a setting
 
 Each deployment gives the service its settings from the secrets and variables of
-this repository. So a new value works from the next deployment.
-
-| Setting | Where it comes from |
-| --- | --- |
-| `SERVER_CLIENT_ID`, `SERVER_SECRET` | The secrets `DOCKER_SERVER_CLIENT_ID` and `DOCKER_SERVER_SECRET` |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The secrets `DOCKER_AWS_ACCESS_KEY_ID` and `DOCKER_AWS_SECRET_ACCESS_KEY` |
-| `AWS_DEFAULT_REGION` | The secret `DOCKER_AWS_ACCOUNT_REGION` |
-| `DEFAULT_SERVERS` | The secret `DOCKER_DEFAULT_SERVERS` |
-| `KAFKA_ROLE_ARN` | The variable `KAFKA_ROLE_ARN` |
-
-The service never gets the other secrets. The workflow signs in to AWS with
-`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, and the nightly test signs in
-with `DOCKER_CLIENT_ID`, `DOCKER_CLIENT_SECRET` and `DOCKER_CLIENT_SCOPE`.
+this repository, as `deployment.yml` says. A new value works from the next
+deployment. The secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are the
+key of the workflow. The key of the service is in `DOCKER_AWS_ACCESS_KEY_ID` and
+`DOCKER_AWS_SECRET_ACCESS_KEY`.
 
 To add a setting, change `web_service/main.py`, `deployment.yml` and
 `.env.example`.
 
-Keep the scale of the container service at 1. Two containers do not see each
-other's lock, so two users could get the same namespace, or go over a limit.
-
 ## Look after the Kafka console
 
-The console is Kafbat UI on the Lightsail instance `kafbat-ui`.
-`kafka-console.sh` is the launch script for a new instance, with Ubuntu 24.04 and
-1 GB of memory. The login and the AWS key in it are masked, so fill them in first.
+The console is Kafbat UI on the Lightsail instance `kafbat-ui`. To upgrade it:
 
-To upgrade the console:
-
-1. Connect to the instance from the Lightsail console. Its user is `bitnami`.
-2. Back up the compose file, put the tag of the
-   [new release](https://github.com/kafbat/kafka-ui/releases) into its `image:`
-   line, and restart:
+1. Connect to the instance from the Lightsail console.
+2. Put the tag of the [new release](https://github.com/kafbat/kafka-ui/releases)
+   into the `image:` line, and restart:
 
     ```bash
-    cd /srv/docker
-    sudo cp -p docker-compose.yml docker-compose.yml.bak
-    sudoedit docker-compose.yml
-    sudo docker-compose pull
-    sudo docker-compose up -d
+    cd /srv/docker &&
+      sudo cp -p docker-compose.yml docker-compose.yml.bak &&
+      sudoedit docker-compose.yml &&
+      sudo docker-compose pull &&
+      sudo docker-compose up -d
     ```
 
 3. Wait two minutes, and check that `sudo docker ps` shows the new tag and that
-   the login page opens. To go back, restore `docker-compose.yml.bak`, and run
-   the last two commands again.
+   the login page opens. To go back, copy `docker-compose.yml.bak` over
+   `docker-compose.yml`, and run the last command again.
 4. Change the tag in `kafka-console.sh` too.
 
-After any change to the console, watch the CPU credits of the brokers. A broker
-of the type `kafka.t3.small` earns 24 credits an hour, holds at most 576, and
-slows down when they are spent. Each refresh of the console reads every topic,
-partition and consumer group. In October 2026 a refresh every 30 seconds used up
-the credits of one broker, and creating and deleting topics stalled. So the
-script sets `KAFKA_UPDATE_METRICS_RATE_MILLIS` to 5 minutes.
+After any change to the console, watch the metric `CPUCreditBalance` of both
+brokers in CloudWatch, in the namespace `AWS/Kafka`. Its maximum is 576. Each
+refresh reads every topic and group, and one every 30 seconds once used the
+credits up. If the metric keeps falling, stop the instance. Its static IP address
+stays the same.
 
-The metric is `CPUCreditBalance` in CloudWatch, in the namespace `AWS/Kafka`. If
-it keeps falling, stop the instance. Its static IP address stays the same.
+`kafka-console.sh` is the launch script for a new instance, with Ubuntu 24.04 and
+1 GB of memory. Fill in the login and the AWS key first, since both are masked.
+The running instance has the user `bitnami`, and a new one has `ubuntu`. Attach
+the static IP address `kafbat-ui-static-ip` to a new one.
