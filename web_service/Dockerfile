@@ -1,4 +1,4 @@
-FROM --platform=linux/amd64 python:3.14.9-slim@sha256:35caba83af2fe6da9a5d922f9b0156f21d1246a48278c58a08bd253303ba42e8
+FROM --platform=linux/amd64 python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 EXPOSE 8000/tcp
 
