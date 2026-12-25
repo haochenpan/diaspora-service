@@ -39,10 +39,21 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
+          # The logs are public, and KAFKA_ROLE_ARN holds the account's ID.
+          mask-aws-account-id: true
 
       - name: Verify AWS credential
         run: |
           aws sts get-caller-identity > /dev/null
+
+      - name: Check that KAFKA_ROLE_ARN is set
+        env:
+          KAFKA_ROLE_ARN: ${{ vars.KAFKA_ROLE_ARN }}
+        run: |
+          if [ -z "$KAFKA_ROLE_ARN" ]; then
+            echo "::error::Set the repository variable KAFKA_ROLE_ARN to the ARN of the role in deploy/iam/kafka-role-policy.json. Nothing was deployed."
+            exit 1
+          fi
 
       # A pinned lightsailctl release, checked against the SHA-256 in the
       # release's lightsailctl_<version>_checksums.txt before it is used.
@@ -92,70 +103,57 @@ jobs:
         run: |
           aws lightsail create-container-service --region us-east-1 --service-name "$SERVICE_NAME" --power micro --scale 1
 
+      # The routes share a lock in the memory of one process. The step above
+      # sets the scale only when it creates the service.
+      - name: Check that Lightsail runs only one container
+        env:
+          SERVICE_NAME: ${{ matrix.service_name }}
+        run: |
+          scale=$(aws lightsail get-container-services --region us-east-1 \
+              --service-name "$SERVICE_NAME" \
+              --query 'containerServices[0].scale' --output text)
+          if [ "$scale" != 1 ]; then
+            echo "::error::$SERVICE_NAME has the scale $scale, and needs 1. Nothing was deployed."
+            exit 1
+          fi
+
       - name: Push Docker image to Lightsail and deploy
         env:
           SERVICE_NAME: ${{ matrix.service_name }}
           CONTAINER_NAME: ${{ matrix.container_name }}
-          # The name of the policy under /diaspora-service/ that the service
-          # sets as the permissions boundary of each user it creates. Unset,
-          # the container gets no IAM_USER_PERMISSIONS_BOUNDARY_ARN.
-          BOUNDARY_NAME: ${{ vars.DOCKER_IAM_USER_PERMISSIONS_BOUNDARY_NAME }}
+          KAFKA_ROLE_ARN: ${{ vars.KAFKA_ROLE_ARN }}
+          DOCKER_AWS_ACCESS_KEY_ID: ${{ secrets.DOCKER_AWS_ACCESS_KEY_ID }}
+          DOCKER_AWS_SECRET_ACCESS_KEY: ${{ secrets.DOCKER_AWS_SECRET_ACCESS_KEY }}
+          DOCKER_AWS_ACCOUNT_REGION: ${{ secrets.DOCKER_AWS_ACCOUNT_REGION }}
+          DOCKER_DEFAULT_SERVERS: ${{ secrets.DOCKER_DEFAULT_SERVERS }}
+          DOCKER_SERVER_CLIENT_ID: ${{ secrets.DOCKER_SERVER_CLIENT_ID }}
+          DOCKER_SERVER_SECRET: ${{ secrets.DOCKER_SERVER_SECRET }}
         run: |
-          if [ -n "$BOUNDARY_NAME" ]; then
-            if [[ ! "$BOUNDARY_NAME" =~ ^[A-Za-z0-9+=,.@_-]+$ ]]; then
-              echo "DOCKER_IAM_USER_PERMISSIONS_BOUNDARY_NAME is not an IAM policy name" >&2
-              exit 1
-            fi
-            if [ "$BOUNDARY_NAME" = diaspora-web-service-container ]; then
-              echo "DOCKER_IAM_USER_PERMISSIONS_BOUNDARY_NAME names the service's own policy" >&2
-              exit 1
-            fi
-          fi
-
           output=$(aws lightsail push-container-image --region us-east-1 --service-name "$SERVICE_NAME" --label "$CONTAINER_NAME" --image "$CONTAINER_NAME")
           image_name=$(echo "$output" | sed -n 's/.*Refer to this image as "\(.*\)" in deployments.*/\1/p')
 
           echo "IMAGE NAME"
           echo "$image_name"
 
-          containers=$(jq -n --arg image_name "$image_name" \
-              --arg aws_account_id "${{ secrets.DOCKER_AWS_ACCOUNT_ID }}" \
-              --arg aws_accound_region "${{ secrets.DOCKER_AWS_ACCOUNT_REGION }}" \
-              --arg msk_cluster_name "${{ secrets.DOCKER_MSK_CLUSTER_NAME }}" \
-              --arg msk_cluster_arn_suffix "${{ secrets.DOCKER_MSK_CLUSTER_ARN_SUFFIX }}" \
-              --arg aws_access_key_id "${{ secrets.DOCKER_AWS_ACCESS_KEY_ID }}" \
-              --arg aws_secret_access_key "${{ secrets.DOCKER_AWS_SECRET_ACCESS_KEY }}" \
-              --arg client_id "${{ secrets.DOCKER_CLIENT_ID }}" \
-              --arg client_secret "${{ secrets.DOCKER_CLIENT_SECRET }}" \
-              --arg client_scope "${{ secrets.DOCKER_CLIENT_SCOPE }}" \
-              --arg default_servers "${{ secrets.DOCKER_DEFAULT_SERVERS }}" \
-              --arg server_client_id "${{ secrets.DOCKER_SERVER_CLIENT_ID }}" \
-              --arg server_secret "${{ secrets.DOCKER_SERVER_SECRET }}" \
-              --arg boundary_name "$BOUNDARY_NAME" '{
+          # AWS_ACCESS_KEY_ID in this job is the key that deploys. The
+          # service has its own.
+          containers=$(jq -n --arg image_name "$image_name" '{
               "flask": {
                   "image": $image_name,
                   "ports": {
                       "8000": "HTTP"
                   },
-                  "environment": ({
-                      "AWS_ACCOUNT_ID": $aws_account_id,
-                      "AWS_ACCOUNT_REGION": $aws_accound_region,
-                      "MSK_CLUSTER_NAME": $msk_cluster_name,
-                      "MSK_CLUSTER_ARN_SUFFIX": $msk_cluster_arn_suffix,
-                      "AWS_ACCESS_KEY_ID": $aws_access_key_id,
-                      "AWS_SECRET_ACCESS_KEY": $aws_secret_access_key,
-                      "CLIENT_ID": $client_id,
-                      "CLIENT_SECRET": $client_secret,
-                      "CLIENT_SCOPE": $client_scope,
-                      "DEFAULT_SERVERS": $default_servers,
-                      "SERVER_CLIENT_ID": $server_client_id,
-                      "SERVER_SECRET": $server_secret
-                  } + (if $boundary_name == "" then {} else {
-                      "IAM_USER_PERMISSIONS_BOUNDARY_ARN": ("arn:aws:iam::" + $aws_account_id + ":policy/diaspora-service/" + $boundary_name)
-                  } end))
+                  "environment": {
+                      "AWS_ACCESS_KEY_ID": env.DOCKER_AWS_ACCESS_KEY_ID,
+                      "AWS_SECRET_ACCESS_KEY": env.DOCKER_AWS_SECRET_ACCESS_KEY,
+                      "AWS_DEFAULT_REGION": env.DOCKER_AWS_ACCOUNT_REGION,
+                      "DEFAULT_SERVERS": env.DOCKER_DEFAULT_SERVERS,
+                      "KAFKA_ROLE_ARN": env.KAFKA_ROLE_ARN,
+                      "SERVER_CLIENT_ID": env.DOCKER_SERVER_CLIENT_ID,
+                      "SERVER_SECRET": env.DOCKER_SERVER_SECRET
+                  }
               }
           }')
-
 
           public_endpoint=$(jq -n '{
               "containerName": "flask",
