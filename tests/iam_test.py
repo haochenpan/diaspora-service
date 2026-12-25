@@ -18,7 +18,6 @@ _FOLDER = pathlib.Path(__file__).parents[1] / 'deploy' / 'iam'
 # https://kafka.apache.org/38/security/authorization-and-acls/
 # https://docs.aws.amazon.com/msk/latest/developerguide/kafka-actions.html
 _NEEDS = {
-    'InitProducerIdRequest': ['cluster WriteDataIdempotently'],
     'MetadataRequest': ['topic DescribeTopic'],
     'ListOffsetsRequest': ['topic DescribeTopic'],
     'CreateTopicsRequest': ['topic CreateTopic'],

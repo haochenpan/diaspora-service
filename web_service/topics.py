@@ -60,6 +60,11 @@ class KafkaTopics(core.Topics):
             # It gives up with the request, and stores nothing minutes later.
             delivery_timeout_ms=_WAIT_SECONDS * 1000,
             max_block_ms=_WAIT_SECONDS * 1000,
+            # With a producer ID, one failure of Kafka could end the writes of
+            # all users until a restart. Order needs one request at a time.
+            enable_idempotence=False,
+            acks='all',
+            max_in_flight_requests_per_connection=1,
         )
         self._producer._accumulator._batches = _Batches(collections.deque)
         self._admin = _AdminClient(

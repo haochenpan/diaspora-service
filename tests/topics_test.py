@@ -57,6 +57,20 @@ def test_read_counts_what_a_client_compressed(
     assert (len(records), next_offset) == (2, 2)  # over 1 MiB with the second
 
 
+def test_refused_record_does_not_end_all_writes(
+    kafka_topics: topics.KafkaTopics,
+) -> None:
+    topic = f'team-{uuid.uuid4().hex[:8]}.readings'
+    limit = {'message.timestamp.after.max.ms': '1000'}  # into the future
+    admin: Any = kafka_topics._admin
+    admin.create_topics({topic: {'num_partitions': 1, 'configs': limit}})
+    kafka_topics._wait_for_brokers(topic, 1, time.monotonic() + 30)
+    record = {'value': b'x', 'partition': 0}
+    with pytest.raises(kafka.errors.InvalidTimestampError):
+        kafka_topics.produce(topic, [record | {'timestamp_ms': 2**62}])
+    assert kafka_topics.produce(topic, [record])[0].offset == 0
+
+
 def test_producer_rests_after_a_deletion(
     kafka_topics: topics.KafkaTopics,
 ) -> None:
