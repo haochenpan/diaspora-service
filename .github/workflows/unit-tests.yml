@@ -1,7 +1,7 @@
 name: unit-tests
 
-# Every check that needs no secrets. It is called by tests.yml on every push
-# and pull request, and by deployment.yml before a deploy.
+# Every check that needs no secrets. tests.yml calls it for each pull request
+# and each push to main, and deployment.yml before a deploy.
 on:
   workflow_call:
 
@@ -26,14 +26,12 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
 
-      # The service's locked dependencies, as the image installs them,
-      # then the service, then the dev tools, locked to the same versions
+      # The locked tools and dependencies, in the versions of the image, and
+      # then the service.
       - name: Install Packages
         run: |
-          python -m pip install --upgrade pip setuptools
-          python -m pip install -r requirements.txt
-          python -m pip install --no-deps -e .
-          python -m pip install -r requirements-dev.txt -c requirements.txt
+          pip install -r requirements-dev.txt -c requirements.txt
+          pip install --no-deps -e .
 
       - name: Check the style
         run: |
