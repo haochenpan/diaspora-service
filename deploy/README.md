@@ -20,8 +20,9 @@ something were tried only on stand-ins.
       --limit 1 --json databaseId --jq '.[].databaseId')
     ```
 
-    It ends with `completed with 'success'`. If it says that the run has already
-    completed, yours has not started yet. Run the second command again.
+    It fails if the deployment fails. If it says at once that the run has already
+    completed, that can be the run before yours. Then look at the version in step 2,
+    and run the second command again if it is the old one.
 
 2. Show the version:
 
@@ -183,7 +184,8 @@ one.
     ```
 
 3. [Deploy and check](#deploy-and-check).
-4. If the check passed, delete the old secret in Globus.
+4. If the check passed, delete the old secret in Globus. You then cannot go back to
+   a version that was deployed with it.
 
 ## Change the rights in AWS
 
