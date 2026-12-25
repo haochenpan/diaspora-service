@@ -169,7 +169,12 @@ aws iam delete-user-policy --user-name "$SERVICE_USER" \
 The new service asks Kafka only once, when it starts, whether it may use
 `WriteDataIdempotently`. If AWS does not know the new rights by then, every write
 fails until the next start. So first run the new service on your machine, with the
-settings of the old one:
+settings of the old one.
+
+The live tests covered the same rights, but with roles, a table and a stand-in for
+Globus of their own. This is the first time that the new service signs in as
+production's AWS user, uses the role and the table of step 1, and asks the real
+Globus.
 
 ```bash
 (
@@ -304,9 +309,9 @@ service it does not start, and the next push to `main` would bring the new servi
 back.
 
 The old service does not learn what happened in between. It does not know new
-namespaces, topics and permissions, and it still lists topics that are gone. The records in all
-other topics are there. The table, the role and the new rights can stay for the
-next try.
+namespaces, topics and permissions, and it still lists topics that are gone. The
+records in all other topics are there. The table, the role and the new rights can
+stay for the next try.
 
 **If the revert has conflicts:** Another change came after the merge. Revert that one
 first.

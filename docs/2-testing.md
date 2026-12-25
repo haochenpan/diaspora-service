@@ -21,6 +21,8 @@ cores. For a Kafka at other addresses, set `TEST_KAFKA`, for example to
 | --- | --- |
 | `tests/contract/` | Every route, over HTTP. They describe how the service behaves, and stay the same when the code behind it changes. |
 | `tests/iam_test.py` | The policies in `deploy/iam/` give exactly the rights that the code uses. |
+| `tests/namespaces_test.py` | The longest policy of an access key fits into the limit of AWS. |
+| `tests/topics_test.py` | Two faults of kafka-python stay away that no route can show. |
 | `tests/live/` | Signing in with the real Globus. `pytest` leaves them out. |
 
 ## Check the style and the types
@@ -43,9 +45,32 @@ They sign in as a Globus client. `CLIENT_ID`, `CLIENT_SECRET` and `CLIENT_SCOPE`
 name that client and the scope of the service. `SERVER_CLIENT_ID` and
 `SERVER_SECRET` are [settings of the service](3-deploying.md#settings).
 
-The simulated AWS does not check rights. Only the live tests of the
-[SDK](https://github.com/globus-labs/diaspora-event-sdk) show that one user's
-access key does not reach the topics of another.
+## Test on the real AWS
+
+The simulated AWS does not check rights. So the live tests of the
+[SDK](https://github.com/globus-labs/diaspora-event-sdk) run against a service on
+your machine that uses the real AWS and the real cluster. Start it with an
+administrator's credentials:
+
+```bash
+AWS_PROFILE=<an administrator> MSK_CLUSTER_NAME=<name> DEFAULT_SERVERS=<addresses> \
+  python -m tests.live.service 8000 --run
+```
+
+It creates two roles with the rights in `deploy/iam/` and a table, all with names of
+their own, and uses only topics of its own. It works for an hour. Ctrl-C deletes
+everything that it created, and it then prints what is left. Without `--run`, it only
+prints its steps.
+
+Set the variables that it prints, and run this in a checkout of the SDK. It takes
+less than a minute:
+
+```bash
+pytest -m 'live and not slow'
+```
+
+The test marked `slow` keeps Kafka clients open for 20 minutes, longer than an
+access key lives.
 
 ## What runs on GitHub
 

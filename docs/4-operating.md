@@ -42,17 +42,13 @@ service_log 2026-12-26T07:00:00Z | grep -E '(Globus|AWS|Kafka) failed$|Error: '
 | `AWS failed` | `ResourceNotFoundException` | The table `diaspora-names-table` is missing in the region of the service. | Check `AWS_DEFAULT_REGION`. |
 | `AWS failed` | `UnrecognizedClientException` or `InvalidClientTokenId` | The AWS key of the service is inactive or deleted. | [Replace the key](#replace-the-aws-key). |
 | `AWS failed` | `ValidationError` in `AssumeRole` | The policy of an access key is over 2,048 characters. | Lower [the limit](#change-a-limit) that you raised. |
-| `Kafka failed` | `KafkaTimeoutError`, `KafkaConnectionError`, `InvalidReplicationFactorError`, `CoordinatorNotAvailableError` or `OffsetNotAvailableError` | A broker is down. | [Wait for it](#while-amazon-restarts-a-broker). |
 | `Kafka failed` | `ClusterAuthorizationFailedError` | The service lacked `WriteDataIdempotently` when it started. It asks only once, and refuses every write from then on. | Give it the rights, wait a minute, and [deploy](3-deploying.md) again. |
 | `Kafka failed` | `TopicAuthorizationFailedError` or `GroupAuthorizationFailedError` | The service lacks a right on topics or groups. | Give it the rights again. |
+| `Kafka failed` | `Kafka did not finish within 30 seconds` | Kafka took too long to create or delete a topic. | Send the request again. If a delete then gets 404, the topic is gone. |
+| `Kafka failed` | Anything else, such as `KafkaTimeoutError` or `InvalidReplicationFactorError` | A broker is down. | [Wait for it](#while-amazon-restarts-a-broker). |
 
-Two other errors look different:
-
-- **`Kafka did not finish within 30 seconds`** also answers 502, but is not in
-  the log. Kafka took too long to create or delete a topic. The same request
-  finishes the work.
-- **500** is a mistake in the service. The log has it after `Exception in ASGI
-  application`.
+An answer 500 is a mistake in the service. The log has it after `Exception in ASGI
+application`.
 
 ## While Amazon restarts a broker
 
@@ -65,9 +61,9 @@ down:
 | --- | --- |
 | Write records | 502 after 30 seconds |
 | Create a topic, add partitions, commit offsets | 502 |
-| Delete a topic | 502, but the topic is gone. A second request gets 404. |
-| Show what a topic holds, or share it | 502 at first, and for some topics until the broker is back |
-| Everything else, such as reading records and `POST /key` | Works |
+| Delete a topic | 502, but the topic may be gone. Then a second request gets 404. |
+| Show what a topic holds, or share it | 502 for a moment. If somebody wrote to the topic just before, 502 until the broker is back. |
+| Everything else, such as reading records, `POST /key` and a repeated `PUT` | Works |
 
 This ends without your help a few seconds after the broker is back. Look for the
 type `SECURITY_PATCHING` in the list of operations:
@@ -169,23 +165,7 @@ it, and the table in the spec. Some have a limit of their own:
 
 | Constant | How far it can go |
 | --- | --- |
-| `MAX_NAMESPACES`, `MAX_SHARED` | One of them can grow by one. AWS allows the policy of an access key 2,048 characters, and the longest has 1,948. |
+| `MAX_NAMESPACES`, `MAX_SHARED` | One of them can grow by one. AWS allows the policy of an access key 2,048 characters, and the longest has 1,948. `tests/namespaces_test.py` fails if it gets too long. |
 | `MAX_PARTITIONS` | Amazon [recommends](https://docs.aws.amazon.com/msk/latest/developerguide/bestpractices.html) at most 300 partitions on a broker of the type `kafka.t3.small`. Both copies of a partition count. |
 | `MAX_RECORD_BYTES` | 1,048,576 with everything that Kafka adds. For more, also give the producer in `topics.py` a larger `max_request_size`. The cluster takes 8 MiB. |
 | `KEY_SECONDS` | 900 is the least that AWS allows, and 3,600 the most that the role allows. |
-
-No test measures the policy, so after a change of `MAX_NAMESPACES` or
-`MAX_SHARED`, print the length of the longest one:
-
-```bash
-python - <<'EOF'
-from web_service import core, namespaces
-
-names = [f'{i:032}' for i in range(core.MAX_NAMESPACES + core.MAX_SHARED)]
-owned, shared = names[1 : core.MAX_NAMESPACES], names[core.MAX_NAMESPACES :]
-given = dict.fromkeys(['ns-456789abcdef', *owned], core.Access.OWNER)
-given |= {f'{name}.{name}': core.Access.WRITE for name in shared}
-given[f'{shared[0]}.{shared[0]}'] = core.Access.READ
-print(len(namespaces.policy(given)))
-EOF
-```
