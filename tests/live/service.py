@@ -2,11 +2,10 @@
 
     AWS_PROFILE=<an administrator> MSK_CLUSTER_NAME=<the cluster's name> \
         DEFAULT_SERVERS=<addresses of Kafka> \
-        python -m tests.live.service <port> --run
+        python -m tests.live.service <port>
 
 It has exactly the rights in deploy/iam/, so a missing one shows as an error of
-a request. It works for an hour, until the key of its role ends. Without --run
-it only prints its steps, and calls nothing.
+a request. It works for an hour, until the key of its role ends.
 
 The names of all that it creates hold the same 8 random characters. It deletes
 all of that on Ctrl-C, on SIGTERM and after an error. The stand-in for Globus
@@ -21,7 +20,7 @@ import secrets
 import signal
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from typing import Any
 from unittest import mock
 
@@ -43,13 +42,6 @@ USERS = [core.UserId(f'00000000-0000-4000-8000-{RUN}{n:04}') for n in (1, 2)]
 
 _IAM = pathlib.Path(__file__).parents[2] / 'deploy' / 'iam'
 _WAIT_SECONDS = 180  # for the new roles
-
-
-def _step(what: str, do: Callable[..., None], *args: Any) -> None:
-    """Prints a step, and takes it if --run is given."""
-    print(what, flush=True)
-    if '--run' in sys.argv:
-        do(*args)
 
 
 @functools.cache
@@ -194,19 +186,28 @@ def _key_of_the_service() -> tuple[str, str, str]:
 
 def _serve(port: int) -> None:
     os.environ['KAFKA_ROLE_ARN'] = _arn(KEY_ROLE)
+    url = f'http://127.0.0.1:{port}'
     with _signed_in(*_key_of_the_service()):
         app = main.create_production_app()
         app.mount('/globus', contract.globus)
-        print('The service is ready. Ctrl-C ends it.', flush=True)
+        print(
+            f'The service is ready. Ctrl-C ends it. For the tests of the SDK:\n'
+            f'  export DIASPORA_SDK_URL={url}\n'
+            f'  export GLOBUS_SDK_SERVICE_URL_AUTH={url}/globus\n'
+            f'  export DIASPORA_SDK_CLIENT_ID={USERS[0]}\n'
+            f'  export DIASPORA_SDK_CLIENT_SECRET=any\n'
+            f'  export DIASPORA_SDK_CLIENT_ID_2={USERS[1]}\n'
+            f'  export DIASPORA_SDK_CLIENT_SECRET_2=any',
+            flush=True,
+        )
         uvicorn.run(app, port=port, log_level='warning', access_log=False)
 
 
 def _main() -> None:
     port = int(sys.argv[1])
-    url = f'http://127.0.0.1:{port}'
     os.environ |= {
         'AWS_DEFAULT_REGION': 'us-east-1',
-        'GLOBUS_SDK_SERVICE_URL_AUTH': f'{url}/globus',
+        'GLOBUS_SDK_SERVICE_URL_AUTH': f'http://127.0.0.1:{port}/globus',
         'SERVER_CLIENT_ID': contract.SERVICE_ID,
         'SERVER_SECRET': 'any',  # pragma: allowlist secret
     }
@@ -214,31 +215,14 @@ def _main() -> None:
     with contextlib.ExitStack() as end:
         # What end holds runs when the block ends, the last one first, and also
         # if another one fails.
-        end.callback(_step, 'Ask AWS and Kafka what is left.', _print_left)
-        end.callback(_step, 'Delete both roles.', _delete_roles)
-        for role, file in {
-            KEY_ROLE: 'kafka-role-policy.json',
-            SERVICE_ROLE: 'service-policy.json',
-        }.items():
-            what = f'Create the role {role}, with the rights in {file}.'
-            _step(what, _create_role, role, file)
-        end.callback(_step, 'Delete the table.', _delete_table)
-        _step(f'Create the table {TABLE}.', _create_table)
-        end.callback(
-            _step, f'Delete the topics with -{RUN} in the name.', _delete_topics
-        )
-        _step(
-            f'Serve {url} with the rights of {SERVICE_ROLE}, once AWS lets it '
-            f'work. For the live tests of the SDK:\n'
-            f'  export DIASPORA_SDK_URL={url}\n'
-            f'  export GLOBUS_SDK_SERVICE_URL_AUTH={url}/globus\n'
-            f'  export DIASPORA_SDK_CLIENT_ID={USERS[0]}\n'
-            f'  export DIASPORA_SDK_CLIENT_SECRET=any\n'
-            f'  export DIASPORA_SDK_CLIENT_ID_2={USERS[1]}\n'
-            f'  export DIASPORA_SDK_CLIENT_SECRET_2=any',
-            _serve,
-            port,
-        )
+        end.callback(_print_left)
+        end.callback(_delete_roles)
+        _create_role(KEY_ROLE, 'kafka-role-policy.json')
+        _create_role(SERVICE_ROLE, 'service-policy.json')
+        end.callback(_delete_table)
+        _create_table()
+        end.callback(_delete_topics)
+        _serve(port)
 
 
 if __name__ == '__main__':
