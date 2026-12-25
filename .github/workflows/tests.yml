@@ -72,12 +72,5 @@ jobs:
           python -m pip install --no-deps -e .
           python -m pip install -r requirements-dev.txt -c requirements.txt
 
-      # Runs without the repository's secrets (forks') cannot sign in, so
-      # they stop after the install.
       - name: Run live tests
-        if: env.CLIENT_ID != ''
         run: pytest -m live -v
-
-      - name: Skip live tests
-        if: env.CLIENT_ID == ''
-        run: echo "::notice::No secrets in this run, so the live tests were skipped."
