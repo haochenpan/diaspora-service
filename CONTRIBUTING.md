@@ -16,8 +16,8 @@ to production, unless it changes only Markdown files or files in `deploy/`.
    The chapter "Rules for agents" of the
    [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK)
    has the coding rules, for people too.
-3. If users can see the change, raise `version` in `pyproject.toml`, and correct
-   the documentation.
+3. If users can see the change, raise `version` in `pyproject.toml`, and say in
+   the pull request what the documentation has to change.
 4. Open a pull request. Write its title as a command, such as "Read a row with
    strong consistency". `main` accepts it once the checks `unit / pytest` and
    `pre-commit.ci - pr` pass.
@@ -27,9 +27,12 @@ If the hook detect-secrets flags a value that is not a secret, end the line with
 `# pragma: allowlist secret`.
 
 The simulated AWS does not check rights. If you change what the service does in
-AWS or which access a key gives, also run the live tests of the SDK against your
-code. The top of `tests/live/service.py` says how. They need an administrator of
-the AWS account.
+AWS or which access a key gives, an administrator of the AWS account also runs
+the live tests of the
+[SDK](https://github.com/globus-labs/diaspora-event-sdk) against your code. Start
+`tests/live/service.py` as its first lines say. Then set the variables that it
+prints, since the tests otherwise use production, and run
+`pytest -m 'live and not slow'` in a checkout of the SDK.
 
 ## Ask first
 

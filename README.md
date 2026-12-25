@@ -4,10 +4,11 @@
 [![Deployment](https://github.com/haochenpan/diaspora-service/actions/workflows/deployment.yml/badge.svg)](https://github.com/haochenpan/diaspora-service/actions/workflows/deployment.yml)
 
 Octopus is the event fabric of the
-[Diaspora project](https://diaspora-project.github.io/): scientific programs
-write records to topics in the cloud, and other programs read them from
-anywhere. This repository holds its web service. It creates topics in a Kafka
-cluster, shares them between users, and writes and reads records over HTTP.
+[Diaspora project](https://diaspora-project.github.io/). Scientific programs
+write records, such as a sensor reading or the state of a job, to named topics
+in the cloud. Other programs read them from anywhere, at once or days later.
+This repository holds the web service of Octopus. It creates the topics in a
+Kafka cluster, shares them between users, and writes and reads records over HTTP.
 
 **[Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK)**
 says how to use Octopus, how it works, and how it runs in production. To use it
@@ -41,8 +42,10 @@ in.
     The service prints nothing. After a few seconds,
     <http://127.0.0.1:8000/> lists every route.
 
-3. In another shell, create a topic, write a record and read it. Here, the token
-   of a user is their Globus ID, and every UUID is a user:
+3. In another shell, create a topic, write a record and read it. Here, any UUID
+   signs you in, and is both your Globus ID and your token. The name of a topic
+   starts with a namespace, and yours is `ns-` and the last 12 characters of
+   that UUID:
 
     ```bash
     API=http://127.0.0.1:8000/api/v4
@@ -66,8 +69,8 @@ in.
     {"records":[{"offset":0,"timestamp":1798188064613,"key":null,"value":{"type":"json","data":{"t":21.5}},"headers":[]}],"next_offset":1} 200
     ```
 
-Ctrl-C stops the service, and it then forgets all namespaces and permissions.
-Kafka keeps the topics until you delete both:
+Ctrl-C stops the service, which then forgets all namespaces and permissions.
+Kafka goes on running with the topics. This command deletes them and stops Kafka:
 
 ```bash
 docker compose -f tests/kafka.yml down --volumes
@@ -91,15 +94,15 @@ Globus, so `pytest` leaves them out.
 
 | Path | What it holds |
 | --- | --- |
-| `web_service/core.py` | The rules for names, the limits, the error codes, and the interfaces of the three parts |
+| `web_service/routes.py` | The routes, which call the next three files |
+| `web_service/sign_in.py` | Who is calling, from Globus |
+| `web_service/namespaces.py` | Namespaces, permissions and access keys, in AWS |
+| `web_service/topics.py` | Topics, records and offsets, in Kafka |
+| `web_service/core.py` | The names, limits and error codes, and the interfaces of `sign_in.py`, `namespaces.py` and `topics.py` |
 | `web_service/bodies.py` | The JSON of requests and replies |
-| `web_service/routes.py` | The routes, which call the three parts |
-| `web_service/sign_in.py` | The first part: who is calling, from Globus |
-| `web_service/namespaces.py` | The second part: namespaces, permissions and access keys, in AWS |
-| `web_service/topics.py` | The third part: topics, records and offsets, in Kafka |
 | `web_service/main.py` | The start of the service, its settings, and the replies to errors |
 | `tests/contract/` | Tests of every route over HTTP. They describe how the service behaves. |
-| `deploy/` | What production needs: the rights in AWS, and the runbook |
+| `deploy/` | What production needs: the runbook, the rights in AWS, and the script of the Kafka console |
 
 Start with `core.py`. To change the service, read
 [CONTRIBUTING.md](CONTRIBUTING.md). To look after it in production, read the
