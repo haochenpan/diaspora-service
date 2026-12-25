@@ -104,7 +104,7 @@ def _delete_roles() -> None:
 
 def _create_table() -> None:
     namespaces.TABLE = TABLE
-    contract._create_table()
+    contract.create_table()
 
 
 def _delete_table() -> None:
