@@ -97,9 +97,10 @@ async def _limit_body(
     request: fastapi.Request,
     call_next: Callable[[fastapi.Request], Awaitable[fastapi.Response]],
 ) -> fastapi.Response:
-    """Refuses a body that says it is too large, before anything reads it.
+    """Refuses a body that says it is too large, with the JSON of an error.
 
-    The router stops reading a body that does not say its length.
+    The router refuses it too, by its max_body_size, but with plain text. A
+    body that does not say its length gets the JSON from the router.
     """
     if int(request.headers.get('Content-Length', 0)) > core.MAX_BODY_BYTES:
         return _reply(*_ERRORS[413])
