@@ -89,8 +89,8 @@ class AwsNamespaces(core.Namespaces):
             FilterExpression='attribute_exists(#user)',
             ExpressionAttributeNames={'#user': user},
         )
-        rows = [row for page in pages for row in page['Items']]
-        given = {str(row['name']): core.Access(str(row[user])) for row in rows}
+        rows = pages.search('Items[]')
+        given = {row['name']: core.Access(row[user]) for row in rows}
         return given | {core.default_namespace(user): core.Access.OWNER}
 
     @override

@@ -12,7 +12,6 @@ class GlobusSignIn(core.SignIn):
 
     def __init__(self, client_id: str, client_secret: str) -> None:
         """Takes the Globus client of this service."""
-        self._client_id = client_id
         self._globus = globus_sdk.ConfidentialAppAuthClient(
             client_id, client_secret
         )
@@ -20,7 +19,7 @@ class GlobusSignIn(core.SignIn):
     @override
     def user(self, token: str) -> core.UserId:
         found = self._globus.oauth2_token_introspect(token)
-        if not found['active'] or self._client_id not in found['aud']:
+        if not found['active'] or self._globus.client_id not in found['aud']:
             raise core.ServiceError(
                 core.ErrorCode.NOT_SIGNED_IN,
                 'The token has expired, or it is not for this service',
