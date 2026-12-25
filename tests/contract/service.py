@@ -6,6 +6,7 @@ It is the real service on a real Kafka. moto simulates AWS, and the routes
 under /globus stand in for Globus. There, the token of a user is their ID.
 """
 
+import base64
 import os
 import sys
 import time
@@ -42,6 +43,31 @@ async def introspect(token: Annotated[str, fastapi.Form()]) -> dict[str, Any]:
         return {'active': False}
     audience = str(uuid.uuid4()) if kind == 'other' else SERVICE_ID
     return {'active': True, 'sub': user, 'aud': [audience]}
+
+
+@globus.post('/v2/oauth2/token')
+async def token(
+    authorization: Annotated[str, fastapi.Header()],
+) -> dict[str, Any]:
+    """Signs a client in with its secret, for the SDK.
+
+    The token is the client's ID. Globus can also return tokens for services
+    that the request did not name, so this does too.
+    """
+    given = base64.b64decode(authorization.removeprefix('Basic ')).decode()
+    scope = f'https://auth.globus.org/scopes/{SERVICE_ID}/action_all'
+    servers = {SERVICE_ID: scope, 'auth.globus.org': 'openid'}
+    first, *others = [
+        {
+            'access_token': given.split(':')[0],
+            'expires_in': 172800,
+            'resource_server': server,
+            'scope': allowed,
+            'token_type': 'Bearer',
+        }
+        for server, allowed in servers.items()
+    ]
+    return first | {'other_tokens': others}
 
 
 @globus.get('/v2/oauth2/userinfo')
