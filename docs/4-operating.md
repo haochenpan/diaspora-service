@@ -31,7 +31,7 @@ A user who gets 502 sees only `Globus failed`, `AWS failed` or `Kafka failed`. T
 log has the same words, and below them the error:
 
 ```bash
-service_log 2026-12-26T07:00:00Z | grep -E '(Globus|AWS|Kafka) failed$|Error: '
+service_log 2026-12-26T07:00:00Z | grep -E '(Globus|AWS|Kafka) failed$|(Error|Exception): '
 ```
 
 | Words | The error has | Cause | What to do |
