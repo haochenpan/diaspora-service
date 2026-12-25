@@ -9,13 +9,11 @@ dependencies = [
     "boto3",
     "fastapi>=0.168.4",
     "globus-sdk",
-    "gunicorn",
     # Without crc32c, a record of 1 MB takes 90 ms in place of 2. The other
     # extras read what Kafka clients compress.
     "kafka-python[crc32c,lz4,snappy,zstd]>=3.0.13,<4",
     "pydantic",
     "uvicorn",
-    "uvicorn-worker",
 ]
 
 requires-python = ">=3.14"
@@ -116,10 +114,6 @@ ignore_errors = true
 [[tool.mypy.overrides]]
 module = "web_service.topics"
 disallow_untyped_calls = false
-
-[[tool.mypy.overrides]]
-module = "uvicorn_worker.*"
-ignore_missing_imports = true
 
 [tool.codespell]
 skip = ".git,__pycache__,build,dist,*.egg-info"
