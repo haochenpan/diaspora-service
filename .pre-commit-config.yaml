@@ -15,8 +15,8 @@ repos:
       - id: check-toml
       - id: check-merge-conflict
       - id: name-tests-test
-        # They hold no tests, only what the contract tests share.
-        exclude: ^tests/contract/(service|users)\.py$
+        # They hold no tests, only what the tests share.
+        exclude: ^tests/(contract/(service|users)|live/service)\.py$
   - repo: 'https://github.com/codespell-project/codespell'
     rev: v2.4.3
     hooks:
