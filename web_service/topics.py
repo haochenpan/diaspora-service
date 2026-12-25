@@ -1,5 +1,6 @@
 """Topics, records and committed offsets, in Kafka."""
 
+import collections
 import time
 from collections.abc import Collection
 from typing import Any, Literal, override
@@ -15,6 +16,32 @@ from web_service import core
 
 _WAIT_SECONDS = 30  # that a request waits for Kafka to finish something
 _THREADS = 40  # that FastAPI runs routes on
+
+
+class _AdminClient(kafka.KafkaAdminClient):
+    """Does not believe a broker that just started.
+
+    For a moment, such a broker knows no brokers, and says that no topic
+    exists.
+    """
+
+    async def _get_cluster_metadata(self, topics: Any) -> Any:
+        found = await super()._get_cluster_metadata(topics)
+        if not found['brokers']:
+            raise kafka.errors.BrokerNotAvailableError
+        return found
+
+
+class _Batches(collections.defaultdict[kafka.TopicPartition, Any]):
+    """The records that wait in the producer, by partition.
+
+    kafka-python looks up the leader of each partition listed here, and tries
+    again without a pause if there is none. That would never end after a topic
+    is deleted, so a partition is listed only while records wait.
+    """
+
+    def keys(self) -> Any:
+        return [place for place, batches in list(self.items()) if batches]
 
 
 class KafkaTopics(core.Topics):
@@ -34,7 +61,8 @@ class KafkaTopics(core.Topics):
             delivery_timeout_ms=_WAIT_SECONDS * 1000,
             max_block_ms=_WAIT_SECONDS * 1000,
         )
-        self._admin = kafka.KafkaAdminClient(
+        self._producer._accumulator._batches = _Batches(collections.deque)
+        self._admin = _AdminClient(
             **settings, max_in_flight_requests_per_connection=_THREADS
         )
 
@@ -83,7 +111,6 @@ class KafkaTopics(core.Topics):
         self._wait_for_brokers(topic, wanted, until)
         while len(self._producer.partitions_for(topic)) != wanted:
             _pause(until)
-        self.describe(topic)  # which waits until every partition is ready
         return not current
 
     @override
@@ -189,7 +216,8 @@ class KafkaTopics(core.Topics):
             while True:
                 reply = manager.run(manager.send, request, broker.node_id)
                 leaders = [p.leader_id for p in reply.topics[0].partitions]
-                if len(leaders) == partitions and -1 not in leaders:
+                ready = len(leaders) == partitions and -1 not in leaders
+                if ready and reply.brokers:  # see _AdminClient
                     break
                 _pause(until)
 
@@ -270,8 +298,7 @@ def _unpack(
 def _pause(until: float) -> None:
     """Waits a moment before Kafka is asked again, or gives up."""
     if time.monotonic() > until:
-        raise core.ServiceError(
-            core.ErrorCode.UPSTREAM_FAILED,
-            f'Kafka did not finish within {_WAIT_SECONDS} seconds',
+        raise kafka.errors.KafkaTimeoutError(
+            f'Kafka did not finish within {_WAIT_SECONDS} seconds'
         )
     time.sleep(0.05)

@@ -112,6 +112,11 @@ module = "kafka.*"
 follow_untyped_imports = true
 ignore_errors = true
 
+# It has a subclass of kafka-python's admin client.
+[[tool.mypy.overrides]]
+module = "web_service.topics"
+disallow_untyped_calls = false
+
 [[tool.mypy.overrides]]
 module = "uvicorn_worker.*"
 ignore_missing_imports = true
