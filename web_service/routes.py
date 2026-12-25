@@ -176,7 +176,7 @@ def list_topics(caller: Caller, service: Service) -> bodies.TopicsReply:
         topics=[
             bodies.Topic(name=name, num_partitions=partitions, access=access)
             for name, partitions in sorted(service.topics.all().items())
-            if (access := core.access_to(name, given))
+            if (access := core.access_to(name, given)) is not None
         ]
     )
 
@@ -214,7 +214,7 @@ def create_topic(
     given = service.namespaces.access(caller)
     _require(core.Access.OWNER, topic, given)
     owned = [n for n, access in given.items() if access is core.Access.OWNER]
-    num_partitions = body.num_partitions if body else None
+    num_partitions = None if body is None else body.num_partitions
     return _created(service.topics.create(topic, num_partitions, owned))
 
 
@@ -343,7 +343,7 @@ async def read(
 def _to_kafka(record: bodies.NewRecord) -> dict[str, Any]:
     """Returns the arguments of KafkaProducer.send for a record."""
     value = _to_bytes(record.value)
-    key = _to_bytes(record.key) if record.key else None
+    key = None if record.key is None else _to_bytes(record.key)
     headers = [(header.name, header.value) for header in record.headers]
     size = len(value) + len(key or b'')
     size += sum(len(name.encode()) + len(data) for name, data in headers)
