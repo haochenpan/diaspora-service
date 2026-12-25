@@ -36,8 +36,8 @@ def policy(access: dict[str, core.Access]) -> str:
         names = [name for name, given in access.items() if given is level]
         if names:
             topics = [f'{kafka}:topic/*/{n}' for n in names if '.' in n]
-            spaces = [f'{kafka}:*/{n}.*' for n in names if '.' not in n]
-            allowed.append((actions, topics + spaces))
+            namespaces = [f'{kafka}:*/{n}.*' for n in names if '.' not in n]
+            allowed.append((actions, topics + namespaces))
     statements = [
         {
             'Effect': 'Allow',

@@ -131,9 +131,9 @@ class KafkaTopics(core.Topics):
             kafka.TopicPartition(topic, partition)
             for partition in self._leaders(topic)
         ]
-        first = self._offsets(places, kafka.OffsetSpec.EARLIEST)
-        end = self._offsets(places, kafka.OffsetSpec.LATEST)
-        return {p: range(first[p], end[p]) for p in sorted(first)}
+        earliest = self._offsets(places, kafka.OffsetSpec.EARLIEST)
+        latest = self._offsets(places, kafka.OffsetSpec.LATEST)
+        return {p: range(earliest[p], latest[p]) for p in sorted(earliest)}
 
     # --- Records.
 
@@ -143,8 +143,8 @@ class KafkaTopics(core.Topics):
     ) -> list[future.RecordMetadata]:
         chosen = {r['partition'] for r in records} - {None}
         self._require_partitions(topic, chosen)
-        sent = [self._producer.send(topic, **record) for record in records]
-        return [record.get() for record in sent]
+        futures = [self._producer.send(topic, **record) for record in records]
+        return [f.get() for f in futures]
 
     @override
     def read(
@@ -160,8 +160,8 @@ class KafkaTopics(core.Topics):
         try:
             return self._fetch(place, offset)
         except kafka.errors.OffsetOutOfRangeError:
-            first = self._offsets([place], kafka.OffsetSpec.EARLIEST)
-            return self._fetch(place, first[partition])
+            earliest = self._offsets([place], kafka.OffsetSpec.EARLIEST)
+            return self._fetch(place, earliest[partition])
 
     # --- Committed offsets.
 
@@ -239,7 +239,7 @@ class KafkaTopics(core.Topics):
     def _offsets(
         self, places: list[kafka.TopicPartition], spec: int
     ) -> dict[int, int]:
-        """Returns the first offset or the end of each of these partitions."""
+        """Returns the earliest or the latest offset of these partitions."""
         found = self._admin.list_partition_offsets(dict.fromkeys(places, spec))
         return {place.partition: o.offset for place, o in found.items()}
 
@@ -250,17 +250,16 @@ class KafkaTopics(core.Topics):
         leaders = self._leaders(place.topic)
         if place.partition not in leaders:
             raise kafka.errors.UnknownTopicOrPartitionError
-        topic = consumer.FetchRequest.FetchTopic
         request = consumer.FetchRequest(
             max_wait_ms=0,
             min_bytes=1,
             max_bytes=core.MAX_READ_BYTES,
             session_epoch=-1,
             topics=[
-                topic(
+                consumer.FetchRequest.FetchTopic(
                     topic=place.topic,
                     partitions=[
-                        topic.FetchPartition(
+                        consumer.FetchRequest.FetchTopic.FetchPartition(
                             partition=place.partition,
                             fetch_offset=offset,
                             partition_max_bytes=core.MAX_READ_BYTES,

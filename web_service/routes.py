@@ -21,7 +21,7 @@ from kafka.consumer import fetcher
 
 from web_service import bodies, core
 
-_LOOK_AGAIN_SECONDS = 0.5  # how often a read that waits asks Kafka
+_POLL_SECONDS = 0.5  # how often a read that waits asks Kafka
 
 router = fastapi.APIRouter(
     prefix='/api/v4',
@@ -336,7 +336,7 @@ async def read(
                 _to_reply, records, next_offset, value_format
             )
         offset = next_offset  # which is a number, also after 'latest'
-        await asyncio.sleep(min(_LOOK_AGAIN_SECONDS, until - time.monotonic()))
+        await asyncio.sleep(min(_POLL_SECONDS, until - time.monotonic()))
 
 
 def _to_kafka(record: bodies.NewRecord) -> dict[str, Any]:
