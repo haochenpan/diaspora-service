@@ -29,7 +29,7 @@ classifiers = [
 
 [project.urls]
 homepage = "https://diaspora-project.github.io/"
-documentation = "https://haochenpan.github.io/diaspora-service/"
+documentation = "https://claude.ai/artifact/14swARMreaRy35FJQxDexK"
 repository = "https://github.com/haochenpan/diaspora-service"
 
 
@@ -45,10 +45,6 @@ dev = [
     "pytest-xdist",
     "python-multipart",  # The stand-in for Globus in the tests reads forms.
     "ruff",
-]
-docs = [
-    "mkdocs-material",
-    "mike",
 ]
 
 [tool.setuptools.packages.find]
