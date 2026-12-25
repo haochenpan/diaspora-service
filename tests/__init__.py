@@ -1,3 +1,1 @@
-"""Tests for Diaspora Service."""
-
-from __future__ import annotations
+"""Tests of the web service."""
