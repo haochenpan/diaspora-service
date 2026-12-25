@@ -1,5 +1,6 @@
 """KafkaTopics on a real Kafka: faults that no route can show."""
 
+import concurrent.futures
 import time
 import uuid
 from typing import Any
@@ -69,6 +70,48 @@ def test_refused_record_does_not_end_all_writes(
     with pytest.raises(kafka.errors.InvalidTimestampError):
         kafka_topics.produce(topic, [record | {'timestamp_ms': 2**62}])
     assert kafka_topics.produce(topic, [record])[0].offset == 0
+
+
+def test_records_keep_their_order_when_sent_again(
+    kafka_topics: topics.KafkaTopics,
+) -> None:
+    topic = f'team-{uuid.uuid4().hex[:8]}.readings'
+    kafka_topics.create(topic, 1, [])
+    sender: Any = kafka_topics._producer._sender
+    complete = sender._complete_batch
+
+    def refuse_once(batch: Any, reply: Any) -> None:
+        if not batch.attempts:
+            reply.error_code = kafka.errors.NotLeaderForPartitionError.errno
+        complete(batch, reply)
+
+    sender._complete_batch = refuse_once
+    records = [{'value': bytes(1000), 'partition': 0}] * 200  # many batches
+    offsets = [done.offset for done in kafka_topics.produce(topic, records)]
+    assert offsets == sorted(offsets)
+
+
+def test_topics_are_created_while_others_write(
+    kafka_topics: topics.KafkaTopics,
+) -> None:
+    namespace = f'team-{uuid.uuid4().hex[:8]}'
+    busy = f'{namespace}.busy'
+    kafka_topics.create(busy, 20, [])
+    end = time.monotonic() + 5
+
+    def write(partition: int) -> None:
+        while time.monotonic() < end:
+            kafka_topics.produce(
+                busy, [{'value': b'x', 'partition': partition}]
+            )
+
+    with concurrent.futures.ThreadPoolExecutor(20) as pool:
+        writers = pool.map(write, range(20))
+        time.sleep(1)
+        for i in range(5):
+            kafka_topics.create(f'{namespace}.new-{i}', 1, [])
+        assert time.monotonic() < end
+        list(writers)  # raises the error of a writer
 
 
 def test_producer_rests_after_a_deletion(

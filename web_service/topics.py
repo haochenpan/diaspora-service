@@ -52,6 +52,7 @@ class KafkaTopics(core.Topics):
 
     def __init__(self, **settings: Any) -> None:
         """Connects to Kafka, with these settings of kafka-python."""
+        settings['max_in_flight_requests_per_connection'] = _THREADS
         # Both learn within a second of a new partition, and of a broker that
         # is back. The default is 5 minutes.
         settings['metadata_max_age_ms'] = 1000
@@ -61,15 +62,13 @@ class KafkaTopics(core.Topics):
             delivery_timeout_ms=_WAIT_SECONDS * 1000,
             max_block_ms=_WAIT_SECONDS * 1000,
             # With a producer ID, one failure of Kafka could end the writes of
-            # all users until a restart. Order needs one request at a time.
+            # all users until a restart.
             enable_idempotence=False,
-            acks='all',
-            max_in_flight_requests_per_connection=1,
         )
+        # Without that ID, only this keeps the records of a partition in order.
+        self._producer._sender.config['guarantee_message_order'] = True
         self._producer._accumulator._batches = _Batches(collections.deque)
-        self._admin = _AdminClient(
-            **settings, max_in_flight_requests_per_connection=_THREADS
-        )
+        self._admin = _AdminClient(**settings)
 
     # --- Topics.
 
