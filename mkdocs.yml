@@ -112,20 +112,14 @@ markdown_extensions:
       custom_checkbox: true
 
 nav:
-  - Development:
-      - Introduction: index.md
-      - Architecture: architecture.md
-      - Running: 1-running.md
-      - Testing: 2-testing.md
-      - Contributing: contributing.md
-      - Deployment: 3-deploying.md
-      - Monitoring: 4-monitoring.md
-      - Runbook: 5-runbook.md
-      - Acknowledgments: acknowledgments.md
   - Web Service:
-      - Overview: web/api.md
-      - Management API: web/management.md
-      - Produce API: web/produce.md
-      - Consume API: web/consume.md
+      - Introduction: index.md
+      - Run it on your machine: 1-running.md
+      - Test it: 2-testing.md
+      - Deploy it: 3-deploying.md
+      - Look after it: 4-operating.md
+      - Acknowledgments: acknowledgments.md
+  - Spec: https://claude.ai/artifact/14swARMreaRy35FJQxDexK
+  - Routes: https://diaspora-web-service.qpp943wkvr7b2.us-east-1.cs.amazonlightsail.com/
   - Kafka Console:
       - Introduction: kafka-console/intro.md

@@ -6,38 +6,34 @@
 [![Pre-Commit CI Status](https://results.pre-commit.ci/badge/github/haochenpan/diaspora-service/main.svg)](https://results.pre-commit.ci/latest/github/haochenpan/diaspora-service/main)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](https://opensource.org/licenses/MIT)
 
-This repository holds the web service of the Diaspora Event Fabric. Users
-sign in with Globus. For each user, the service creates an IAM user
-and a namespace, the prefix of the user's Kafka topic names. It
-creates the user's topics in that namespace on an Amazon MSK cluster, and
-offers REST routes to manage them and to consume records from the topics.
-It is a FastAPI application that runs as one container on AWS Lightsail
-and keeps its records in DynamoDB.
+This repository holds the web service of Octopus, the event fabric of the
+[Diaspora project](https://diaspora-project.github.io/). Programs use it to
+create Kafka topics in the cloud, to share them with other users, and to write
+and read records over HTTP. Users sign in with Globus.
 
-Our goal in the [Diaspora project](https://diaspora-project.github.io/) is
-to develop new methods for building next-generation resilient scientific
-applications capable of executing in an increasingly integrated research
-infrastructure.
+The service is one FastAPI process on AWS Lightsail. The topics are on a Kafka
+cluster on Amazon MSK.
 
-## Resources
+## How it behaves
 
-- [Documentation](https://haochenpan.github.io/diaspora-service/): how the
-  service works, and how to run, test, deploy and operate it.
-- [Diaspora Event SDK](https://github.com/globus-labs/diaspora-event-sdk):
-  the Python SDK for the Diaspora Event Fabric.
+- The [Octopus spec](https://claude.ai/artifact/14swARMreaRy35FJQxDexK)
+  describes the HTTP API, the SDK, and how the service works inside. Start
+  there if you are new to Octopus.
+- The [page of the service](https://diaspora-web-service.qpp943wkvr7b2.us-east-1.cs.amazonlightsail.com/)
+  lists every route, and lets you try it.
+- The [Diaspora Event SDK](https://github.com/globus-labs/diaspora-event-sdk)
+  calls the service from Python.
 
-    [![PyPI Version](https://img.shields.io/pypi/v/diaspora-event-sdk?color=teal)](https://pypi.org/project/diaspora-event-sdk/)
-    [![Python Versions](https://img.shields.io/pypi/pyversions/diaspora-event-sdk.svg)](https://pypi.org/project/diaspora-event-sdk/)
-    [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+## How to work on it
 
-- [Security policy](https://github.com/haochenpan/diaspora-service/blob/main/.github/SECURITY.md):
-  how to report a vulnerability.
+- [Run it on your machine](https://haochenpan.github.io/diaspora-service/latest/1-running/)
+- [Test it](https://haochenpan.github.io/diaspora-service/latest/2-testing/)
+- [Deploy it](https://haochenpan.github.io/diaspora-service/latest/3-deploying/)
+- [Look after it](https://haochenpan.github.io/diaspora-service/latest/4-operating/)
+- [Change it](https://github.com/haochenpan/diaspora-service/blob/main/CONTRIBUTING.md)
 
-## Contact
-
-For questions or contributions, contact the Diaspora Event Fabric team
-through the repository's
-[issue tracker](https://github.com/haochenpan/diaspora-service/issues).
-Report a vulnerability privately, as the security policy says, and not in
-an issue. To change the code or the docs, read the
-[contributing guide](https://github.com/haochenpan/diaspora-service/blob/main/CONTRIBUTING.md).
+Ask questions and report bugs in the
+[issue tracker](https://github.com/haochenpan/diaspora-service/issues). Report
+a vulnerability privately, as the
+[security policy](https://github.com/haochenpan/diaspora-service/blob/main/.github/SECURITY.md)
+says.
