@@ -45,6 +45,7 @@ dev = [
     "pre-commit",
     "pytest",
     "pytest-xdist",
+    "python-multipart",  # The stand-in for Globus in the tests reads forms.
     "ruff",
 ]
 docs = [
@@ -110,6 +111,11 @@ python_version = "3.14"
 module = "kafka.*"
 follow_untyped_imports = true
 ignore_errors = true
+
+# It has a subclass of kafka-python's admin client.
+[[tool.mypy.overrides]]
+module = "web_service.topics"
+disallow_untyped_calls = false
 
 [[tool.mypy.overrides]]
 module = "uvicorn_worker.*"
