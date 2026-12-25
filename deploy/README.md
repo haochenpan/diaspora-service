@@ -1,7 +1,7 @@
 # Runbook
 
 These are the commands for whoever looks after Octopus in production. The
-chapter "Operations" of the
+chapter "CI/CD" of the
 [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK)
 explains what runs where, how a deployment works, and how to go back.
 
