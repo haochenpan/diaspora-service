@@ -22,7 +22,9 @@ ENV GIT_SHA=$GIT_SHA
 
 # One process, since the routes share a lock in its memory. The number is set
 # here because uvicorn otherwise takes it from WEB_CONCURRENCY. On SIGTERM,
-# open requests get 20 s to finish.
+# open requests get 20 s to finish. Idle connections stay open for longer than
+# the 60 s of AWS's load balancers, so that none closes as a request arrives.
 CMD ["uvicorn", "--factory", "web_service.main:create_production_app", \
      "--host", "0.0.0.0", "--port", "8000", "--workers", "1", \
-     "--timeout-graceful-shutdown", "20", "--no-access-log"]
+     "--timeout-graceful-shutdown", "20", "--timeout-keep-alive", "75", \
+     "--no-access-log"]
