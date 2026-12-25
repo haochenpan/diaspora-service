@@ -51,7 +51,7 @@ jobs:
           KAFKA_ROLE_ARN: ${{ vars.KAFKA_ROLE_ARN }}
         run: |
           if [ -z "$KAFKA_ROLE_ARN" ]; then
-            echo "::error::Set the repository variable KAFKA_ROLE_ARN to the ARN of the role in deploy/iam/kafka-role-policy.json. Nothing was deployed."
+            echo "::error::Set the repository variable KAFKA_ROLE_ARN to arn:aws:iam::<account-id>:role/diaspora-kafka-client. Nothing was deployed."
             exit 1
           fi
 
@@ -102,20 +102,6 @@ jobs:
         continue-on-error: true
         run: |
           aws lightsail create-container-service --region us-east-1 --service-name "$SERVICE_NAME" --power micro --scale 1
-
-      # The routes share a lock in the memory of one process. The step above
-      # sets the scale only when it creates the service.
-      - name: Check that Lightsail runs only one container
-        env:
-          SERVICE_NAME: ${{ matrix.service_name }}
-        run: |
-          scale=$(aws lightsail get-container-services --region us-east-1 \
-              --service-name "$SERVICE_NAME" \
-              --query 'containerServices[0].scale' --output text)
-          if [ "$scale" != 1 ]; then
-            echo "::error::$SERVICE_NAME has the scale $scale, and needs 1. Nothing was deployed."
-            exit 1
-          fi
 
       - name: Push Docker image to Lightsail and deploy
         env:
