@@ -5,6 +5,7 @@ part that does the work. main.py turns the errors into replies.
 """
 
 import asyncio
+import base64
 import contextlib
 import dataclasses
 import json
@@ -385,8 +386,9 @@ def _to_reply(
                 key=_to_data(record.key, core.Encoding.STRING),
                 value=_to_data(record.value, value_format),
                 headers=[
-                    # Without a check, which would take the bytes for base64.
-                    bodies.Header.model_construct(name=name, value=value or b'')
+                    bodies.Header(
+                        name=name, value=base64.b64encode(value or b'')
+                    )
                     for name, value in record.headers
                 ],
             )
@@ -412,9 +414,8 @@ def _to_data(data: bytes | None, wanted: core.Encoding) -> bodies.Data | None:
             return bodies.StringData(
                 type=core.Encoding.STRING, data=data.decode()
             )
-    # Without a check, which would take the bytes for base64.
-    return bodies.BinaryData.model_construct(
-        type=core.Encoding.BINARY, data=data
+    return bodies.BinaryData(
+        type=core.Encoding.BINARY, data=base64.b64encode(data)
     )
 
 
