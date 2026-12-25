@@ -74,8 +74,15 @@ async def token(
 async def userinfo(
     authorization: Annotated[str, fastapi.Header()],
 ) -> dict[str, str]:
-    """Says who is signed in, for the SDK."""
-    return {'sub': authorization.removeprefix('Bearer ')}
+    """Says who is signed in, for the SDK.
+
+    Globus refuses a token that is only for another service. Here, that is one
+    with a colon, such as 'octopus:<ID>'.
+    """
+    token = authorization.removeprefix('Bearer ')
+    if ':' in token:
+        raise fastapi.HTTPException(403)
+    return {'sub': token}
 
 
 def _create_table() -> None:
