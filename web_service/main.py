@@ -80,7 +80,7 @@ async def _on_invalid_request(
 ) -> fastapi.Response:
     reasons = [
         f'{".".join(map(str, wrong["loc"]))}: {wrong["msg"]}'
-        for wrong in error.errors()
+        for wrong in error.errors()[:5]  # a body can hold thousands
     ]
     return _reply(core.ErrorCode.INVALID_REQUEST, '; '.join(reasons))
 
