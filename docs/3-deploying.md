@@ -18,9 +18,14 @@ at a time.
 1. Wait for the workflow:
 
     ```bash
-    gh run list --workflow deployment.yml --limit 1
+    git fetch origin main
+    gh run list --workflow deployment.yml --commit "$(git rev-parse origin/main)"
     gh run watch <run-id> --exit-status
     ```
+
+    The list holds only runs of the last commit on `main`. Yours is the newest one,
+    and it is not `completed`. If it is missing, GitHub has not started it yet. Then
+    list the runs again.
 
 2. Compare the version with the last commit on `main` that changed code:
 
@@ -54,26 +59,29 @@ Find the step that failed in the run on GitHub.
 | Step | What to do |
 | --- | --- |
 | A step of the job `unit` | Fix the code or the test on `main`. |
-| Verify AWS credential | The workflow's own AWS key does not work. Set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` again. |
+| Configure AWS credentials | The workflow's own AWS key does not work. Set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` again. |
 | Check that KAFKA_ROLE_ARN is set | Set the [variable](#settings) that the message names. |
-| Idempotently create Lightsail container service | Nothing. It always shows an error, because the container service exists, and the workflow goes on. |
 | Wait for the deployment to become active | [Read the log](4-operating.md#read-the-log) of the service. The last line names a missing setting, or the addresses of Kafka that did not answer. After 20 minutes the workflow stops waiting, and the deployment may still succeed. |
 | Any other step | Read its message, and run the workflow again. |
 
 ## Go back
 
-Undo the pull request on `main`, and merge the new pull request that this command
-opens:
+1. Start the previous version again. In the
+   [Lightsail console](https://lightsail.aws.amazon.com/), open **Containers**,
+   `diaspora-web-service` and **Deployments**. Under **Deployment versions**, open the
+   menu of the version before the current one. Choose **Create new deployment** and
+   then **Save and deploy**.
 
-```bash
-gh pr revert <number>
-```
+    That version comes back with its image and its settings. So a secret that you
+    changed since then has its old value again. Older versions do not start, because
+    the workflow deletes their images.
 
-If that takes too long, first start the previous image, which Lightsail keeps. In
-the [Lightsail console](https://lightsail.aws.amazon.com/), open the container
-service, choose **Modify your deployment**, then **Choose stored image**, and pick
-it. It runs with the settings of today. The next push to `main` replaces it, so
-undo the pull request too.
+2. Undo the pull request on `main`, or the next push deploys the bad version again.
+   This command opens a new pull request. Merge it.
+
+    ```bash
+    gh pr revert <number>
+    ```
 
 ## Settings
 
