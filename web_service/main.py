@@ -111,7 +111,7 @@ def create_app(
     app = fastapi.FastAPI(
         title='Octopus', docs_url='/', redoc_url=None, redirect_slashes=False
     )
-    app.state.parts = routes.Parts(sign_in, namespaces, topics)
+    app.state.service = routes.Parts(sign_in, namespaces, topics)
     app.include_router(routes.router)
     app.middleware('http')(_limit_body)
     app.exception_handler(core.ServiceError)(_on_refusal)

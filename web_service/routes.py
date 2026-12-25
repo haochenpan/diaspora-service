@@ -45,16 +45,16 @@ class Parts:
 # --- What the routes take.
 
 
-async def _parts(request: fastapi.Request) -> Parts:
-    parts: Parts = request.app.state.parts
-    return parts
+async def _service(request: fastapi.Request) -> Parts:
+    service: Parts = request.app.state.service
+    return service
 
 
-HasParts = Annotated[Parts, fastapi.Depends(_parts)]
+Service = Annotated[Parts, fastapi.Depends(_service)]
 
 
 def _caller(
-    parts: HasParts,
+    service: Service,
     token: Annotated[
         fastapi.security.HTTPAuthorizationCredentials,
         fastapi.Depends(
@@ -62,7 +62,7 @@ def _caller(
         ),
     ],
 ) -> core.UserId:
-    return parts.sign_in.user(token.credentials)
+    return service.sign_in.user(token.credentials)
 
 
 Caller = Annotated[core.UserId, fastapi.Depends(_caller)]
@@ -119,18 +119,18 @@ def _created(new: bool) -> fastapi.Response:
 
 
 @router.post('/key')
-def create_key(caller: Caller, parts: HasParts) -> core.AccessKey:
+def create_key(caller: Caller, service: Service) -> core.AccessKey:
     """Returns a new access key for Kafka, with the access you have now."""
-    return parts.namespaces.create_key(caller)
+    return service.namespaces.create_key(caller)
 
 
 # --- Namespaces.
 
 
 @router.get('/namespaces')
-def list_namespaces(caller: Caller, parts: HasParts) -> bodies.NamespacesReply:
+def list_namespaces(caller: Caller, service: Service) -> bodies.NamespacesReply:
     """Lists the namespaces that you may use."""
-    given = parts.namespaces.access(caller)
+    given = service.namespaces.access(caller)
     return bodies.NamespacesReply(
         namespaces=[
             bodies.Namespace(name=name, access=access)
@@ -143,41 +143,41 @@ def list_namespaces(caller: Caller, parts: HasParts) -> bodies.NamespacesReply:
 @router.put('/namespaces/{namespace}', status_code=201)
 @_one_at_a_time
 def create_namespace(
-    caller: Caller, parts: HasParts, namespace: Namespace
+    caller: Caller, service: Service, namespace: Namespace
 ) -> fastapi.Response:
     """Creates a namespace. Answers 204 if you own it already."""
-    return _created(parts.namespaces.create(namespace, caller))
+    return _created(service.namespaces.create(namespace, caller))
 
 
 @router.delete('/namespaces/{namespace}', status_code=204)
 @_one_at_a_time
 def delete_namespace(
-    caller: Caller, parts: HasParts, namespace: Namespace
+    caller: Caller, service: Service, namespace: Namespace
 ) -> None:
     """Deletes an empty namespace and its permissions.
 
     Your default namespace stays, and only loses its permissions.
     """
-    given = parts.namespaces.access(caller)
+    given = service.namespaces.access(caller)
     _require(core.Access.OWNER, namespace, given)
-    if any(core.namespace_of(t) == namespace for t in parts.topics.all()):
+    if any(core.namespace_of(t) == namespace for t in service.topics.all()):
         raise core.ServiceError(
             core.ErrorCode.NAMESPACE_NOT_EMPTY, f'{namespace} still has topics'
         )
-    parts.namespaces.delete(namespace)
+    service.namespaces.delete(namespace)
 
 
 # --- Topics.
 
 
 @router.get('/topics')
-def list_topics(caller: Caller, parts: HasParts) -> bodies.TopicsReply:
+def list_topics(caller: Caller, service: Service) -> bodies.TopicsReply:
     """Lists the topics that you may use."""
-    given = parts.namespaces.access(caller)
+    given = service.namespaces.access(caller)
     return bodies.TopicsReply(
         topics=[
             bodies.Topic(name=name, num_partitions=partitions, access=access)
-            for name, partitions in sorted(parts.topics.all().items())
+            for name, partitions in sorted(service.topics.all().items())
             if (access := core.access_to(name, given))
         ]
     )
@@ -185,10 +185,10 @@ def list_topics(caller: Caller, parts: HasParts) -> bodies.TopicsReply:
 
 @router.get('/topics/{topic}')
 def describe_topic(
-    caller: Caller, parts: HasParts, topic: Topic
+    caller: Caller, service: Service, topic: Topic
 ) -> bodies.PartitionsReply:
     """Shows what each partition of a topic holds."""
-    _require(core.Access.READ, topic, parts.namespaces.access(caller))
+    _require(core.Access.READ, topic, service.namespaces.access(caller))
     return bodies.PartitionsReply(
         partitions=[
             bodies.Partition(
@@ -197,7 +197,7 @@ def describe_topic(
                 latest=offsets.stop,
                 num_records=len(offsets),
             )
-            for partition, offsets in parts.topics.describe(topic).items()
+            for partition, offsets in service.topics.describe(topic).items()
         ]
     )
 
@@ -206,7 +206,7 @@ def describe_topic(
 @_one_at_a_time
 def create_topic(
     caller: Caller,
-    parts: HasParts,
+    service: Service,
     topic: Topic,
     body: bodies.TopicRequest | None = None,
 ) -> fastapi.Response:
@@ -214,20 +214,20 @@ def create_topic(
 
     Answers 204 if the topic exists already.
     """
-    given = parts.namespaces.access(caller)
+    given = service.namespaces.access(caller)
     _require(core.Access.OWNER, topic, given)
     owned = [n for n, access in given.items() if access is core.Access.OWNER]
     num_partitions = body.num_partitions if body else None
-    return _created(parts.topics.create(topic, num_partitions, owned))
+    return _created(service.topics.create(topic, num_partitions, owned))
 
 
 @router.delete('/topics/{topic}', status_code=204)
 @_one_at_a_time
-def delete_topic(caller: Caller, parts: HasParts, topic: Topic) -> None:
+def delete_topic(caller: Caller, service: Service, topic: Topic) -> None:
     """Deletes a topic with its records, offsets and permissions."""
-    _require(core.Access.OWNER, topic, parts.namespaces.access(caller))
-    parts.namespaces.delete(topic)  # first, so no permission outlives it
-    parts.topics.delete(topic)
+    _require(core.Access.OWNER, topic, service.namespaces.access(caller))
+    service.namespaces.delete(topic)  # first, so no permission outlives it
+    service.topics.delete(topic)
 
 
 # --- Permissions. They have the same routes on namespaces and on topics.
@@ -239,15 +239,15 @@ def _add_permission_routes(kind: str, pattern: str) -> None:
 
     @router.get(path)
     def list_permissions(
-        caller: Caller, parts: HasParts, name: Annotated[str, name_in_path]
+        caller: Caller, service: Service, name: Annotated[str, name_in_path]
     ) -> bodies.PermissionsReply:
         """Lists the users who were given a permission."""
-        _require(core.Access.OWNER, name, parts.namespaces.access(caller))
-        _require_topic(parts, name)
+        _require(core.Access.OWNER, name, service.namespaces.access(caller))
+        _require_topic(service, name)
         return bodies.PermissionsReply(
             permissions=[
                 bodies.Permission(user=user, access=access)
-                for user, access in parts.namespaces.permissions(name).items()
+                for user, access in service.namespaces.permissions(name).items()
             ]
         )
 
@@ -255,40 +255,40 @@ def _add_permission_routes(kind: str, pattern: str) -> None:
     @_one_at_a_time
     def share(
         caller: Caller,
-        parts: HasParts,
+        service: Service,
         name: Annotated[str, name_in_path],
         user: uuid.UUID,
         body: bodies.PermissionRequest,
     ) -> fastapi.Response:
         """Gives a permission. Answers 204 if it changes one."""
-        _require(core.Access.OWNER, name, parts.namespaces.access(caller))
+        _require(core.Access.OWNER, name, service.namespaces.access(caller))
         if str(user) == caller:
             raise core.ServiceError(
                 core.ErrorCode.INVALID_REQUEST, f'You own {name} already'
             )
-        _require_topic(parts, name)
+        _require_topic(service, name)
         return _created(
-            parts.namespaces.share(name, core.UserId(str(user)), body.access)
+            service.namespaces.share(name, core.UserId(str(user)), body.access)
         )
 
     @router.delete(path + '/{user}', status_code=204)
     @_one_at_a_time
     def unshare(
         caller: Caller,
-        parts: HasParts,
+        service: Service,
         name: Annotated[str, name_in_path],
         user: uuid.UUID,
     ) -> None:
         """Ends a permission. You can also end one that you were given."""
         if str(user) != caller:
-            _require(core.Access.OWNER, name, parts.namespaces.access(caller))
-        parts.namespaces.unshare(name, core.UserId(str(user)))
+            _require(core.Access.OWNER, name, service.namespaces.access(caller))
+        service.namespaces.unshare(name, core.UserId(str(user)))
 
 
-def _require_topic(parts: Parts, name: str) -> None:
+def _require_topic(service: Parts, name: str) -> None:
     """Refuses a topic that does not exist. A namespace is always fine."""
     if '.' in name:
-        parts.topics.describe(name)
+        service.topics.describe(name)
 
 
 _add_permission_routes('namespaces', core.NAMESPACE_PATTERN)
@@ -300,15 +300,15 @@ _add_permission_routes('topics', core.TOPIC_PATTERN)
 
 @router.post('/topics/{topic}/records')
 def produce(
-    caller: Caller, parts: HasParts, topic: Topic, body: bodies.ProduceRequest
+    caller: Caller, service: Service, topic: Topic, body: bodies.ProduceRequest
 ) -> bodies.Offsets:
     """Writes records, and returns where each one went."""
-    _require(core.Access.WRITE, topic, parts.namespaces.access(caller))
+    _require(core.Access.WRITE, topic, service.namespaces.access(caller))
     records = [_to_kafka(record) for record in body.records]
     return bodies.Offsets(
         offsets=[
             bodies.Offset(partition=done.partition, offset=done.offset)
-            for done in parts.topics.produce(topic, records)
+            for done in service.topics.produce(topic, records)
         ]
     )
 
@@ -316,7 +316,7 @@ def produce(
 @router.get('/topics/{topic}/partitions/{partition}/records')
 async def read(
     caller: Caller,
-    parts: HasParts,
+    service: Service,
     topic: Topic,
     partition: bodies.Int32,
     offset: bodies.Int64 | Literal['earliest', 'latest'] = 'earliest',
@@ -330,18 +330,18 @@ async def read(
     # While it waits, it holds no thread.
     in_thread = fastapi.concurrency.run_in_threadpool
     until = time.monotonic() + timeout_ms / 1000
-    given = await in_thread(parts.namespaces.access, caller)
+    given = await in_thread(service.namespaces.access, caller)
     _require(core.Access.READ, topic, given)
     while True:
         records, next_offset = await in_thread(
-            parts.topics.read, topic, partition, offset
+            service.topics.read, topic, partition, offset
         )
         if records or time.monotonic() >= until:
             return await in_thread(
                 _to_reply, records, next_offset, value_format
             )
         offset = next_offset  # which is a number, also after 'latest'
-        await asyncio.sleep(_LOOK_AGAIN_SECONDS)
+        await asyncio.sleep(min(_LOOK_AGAIN_SECONDS, until - time.monotonic()))
 
 
 def _to_kafka(record: bodies.NewRecord) -> dict[str, Any]:
@@ -428,16 +428,16 @@ def _to_data(data: bytes | None, wanted: core.Encoding) -> bodies.Data | None:
 
 @router.get('/consumer-groups/{group}/offsets/{topic}')
 def committed(
-    caller: Caller, parts: HasParts, group: Group, topic: Topic
+    caller: Caller, service: Service, group: Group, topic: Topic
 ) -> bodies.Offsets:
     """Shows the offsets that a consumer group has committed."""
-    given = parts.namespaces.access(caller)
+    given = service.namespaces.access(caller)
     _require(core.Access.READ, topic, given)
     _require(core.Access.READ, core.namespace_of(group), given)
     return bodies.Offsets(
         offsets=[
             bodies.Offset(partition=partition, offset=offset)
-            for partition, offset in parts.topics.committed(
+            for partition, offset in service.topics.committed(
                 group, topic
             ).items()
         ]
@@ -447,14 +447,14 @@ def committed(
 @router.post('/consumer-groups/{group}/offsets/{topic}', status_code=204)
 def commit(
     caller: Caller,
-    parts: HasParts,
+    service: Service,
     group: Group,
     topic: Topic,
     body: bodies.Offsets,
 ) -> None:
     """Commits offsets: in each partition, that of the next record to read."""
-    given = parts.namespaces.access(caller)
+    given = service.namespaces.access(caller)
     _require(core.Access.READ, topic, given)
     _require(core.Access.WRITE, core.namespace_of(group), given)
     offsets = {place.partition: place.offset for place in body.offsets}
-    parts.topics.commit(group, topic, offsets)
+    service.topics.commit(group, topic, offsets)
