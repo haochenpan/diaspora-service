@@ -2,16 +2,16 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "UsersUseOnlyTheCluster",
+      "Sid": "UseOnlyTheCluster",
       "Effect": "Allow",
       "Action": [
         "kafka-cluster:Connect",
+        "kafka-cluster:WriteDataIdempotently",
         "kafka-cluster:DescribeTopic",
         "kafka-cluster:ReadData",
         "kafka-cluster:WriteData",
         "kafka-cluster:DescribeGroup",
         "kafka-cluster:AlterGroup",
-        "kafka-cluster:WriteDataIdempotently",
         "kafka-cluster:DescribeTransactionalId",
         "kafka-cluster:AlterTransactionalId"
       ],
