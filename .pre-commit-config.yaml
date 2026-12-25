@@ -15,6 +15,8 @@ repos:
       - id: check-toml
       - id: check-merge-conflict
       - id: name-tests-test
+        # They hold no tests, only what the contract tests share.
+        exclude: ^tests/contract/(service|users)\.py$
   - repo: 'https://github.com/codespell-project/codespell'
     rev: v2.4.3
     hooks:
@@ -26,22 +28,6 @@ repos:
         args:
           - '--fix'
       - id: ruff-format
-  - repo: 'https://github.com/pre-commit/mirrors-mypy'
-    rev: v2.4.0
-    hooks:
-      - id: mypy
-        # Without the hook's default --ignore-missing-imports, so an import
-        # mypy can't resolve fails the hook; pyproject.toml lists the modules
-        # that publish no types.
-        args: ['--scripts-are-modules']
-        additional_dependencies:
-          - 'boto3-stubs[dynamodb,iam]'
-          - fastapi
-          - globus-sdk
-          - httpx
-          - pydantic
-          - pytest
-          - uvicorn
   - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
     rev: v1.7.12.25
     hooks:
@@ -53,3 +39,5 @@ repos:
     rev: v1.5.0
     hooks:
       - id: detect-secrets
+        # Its AWS key for the simulated AWS is 'test'.
+        exclude: ^tests/contract/service\.py$

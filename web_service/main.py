@@ -1,6 +1,8 @@
-"""The web service: its routes, its replies to errors, and the body limit."""
+"""The web service: its routes, its replies to errors, and how it starts."""
 
+import importlib.metadata
 import logging
+import os
 from collections.abc import Awaitable, Callable
 
 import botocore.exceptions
@@ -10,7 +12,7 @@ import fastapi.responses
 import globus_sdk
 import kafka.errors
 
-from web_service import bodies, core, routes
+from web_service import bodies, core, namespaces, routes, sign_in, topics
 
 _log = logging.getLogger(__name__)
 
@@ -120,4 +122,32 @@ def create_app(
     )
     for error, (code, message) in _ERRORS.items():
         app.exception_handler(error)(_on(code, message))
+    return app
+
+
+def version() -> str:
+    """Returns the version, with the commit that the image was built from."""
+    commit = os.environ.get('GIT_SHA', 'local')[:12]
+    return f'{importlib.metadata.version("diaspora-service")}+{commit}'
+
+
+def create_production_app() -> fastapi.FastAPI:
+    """Returns the web service as the image runs it.
+
+    It reads the settings from the environment, and a missing one stops the
+    start. boto3 and kafka-python find the AWS key and the region there too.
+    """
+    servers = os.environ['DEFAULT_SERVERS']
+    app = create_app(
+        sign_in.GlobusSignIn(
+            os.environ['SERVER_CLIENT_ID'], os.environ['SERVER_SECRET']
+        ),
+        namespaces.AwsNamespaces(os.environ['KAFKA_ROLE_ARN'], servers),
+        topics.KafkaTopics(
+            bootstrap_servers=servers,
+            security_protocol='SASL_SSL',
+            sasl_mechanism='AWS_MSK_IAM',
+        ),
+    )
+    app.version = version()
     return app

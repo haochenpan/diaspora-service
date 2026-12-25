@@ -84,11 +84,6 @@ globus-sdk==4.10.0
     # via
     #   -c requirements.txt
     #   diaspora-service (pyproject.toml)
-gunicorn==26.2.0
-    # via
-    #   -c requirements.txt
-    #   diaspora-service (pyproject.toml)
-    #   uvicorn-worker
 h11==0.16.0
     # via
     #   -c requirements.txt
@@ -246,11 +241,6 @@ urllib3==2.8.0
     #   requests
     #   responses
 uvicorn==0.54.0
-    # via
-    #   -c requirements.txt
-    #   diaspora-service (pyproject.toml)
-    #   uvicorn-worker
-uvicorn-worker==0.4.0
     # via
     #   -c requirements.txt
     #   diaspora-service (pyproject.toml)
