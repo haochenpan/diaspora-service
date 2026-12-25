@@ -24,6 +24,8 @@ def _attempts(user: users.User, topic: str, group: str) -> dict[str, int]:
         'create a topic': user.put(f'/topics/{namespace}.another'),
         'list permissions': user.get(f'/topics/{topic}/permissions'),
         'share': user.put(f'/topics/{topic}/permissions/{uuid.uuid4()}', READ),
+        'unshare': user.delete(f'/topics/{topic}/permissions/{uuid.uuid4()}'),
+        'delete': user.delete(f'/topics/{topic}'),
     }
     return {what: status for what, (status, _) in tried.items()}
 
@@ -62,6 +64,8 @@ def test_read_and_write_access_to_a_topic(
         'create a topic': 404,
         'list permissions': 403,
         'share': 403,
+        'unshare': 403,
+        'delete': 403,
     }
     listed = {'name': topic, 'num_partitions': 1, 'access': 'read'}
     assert bob.get('/topics') == (200, {'topics': [listed]})
@@ -95,6 +99,8 @@ def test_read_and_write_access_to_a_namespace(
             'create a topic': 403,
             'list permissions': 403,
             'share': 403,
+            'unshare': 403,
+            'delete': 403,
         }
     assert alice.put(path, WRITE) == (204, None)
     seen = _attempts(bob, f'{team}.after', f'{team}.workers')

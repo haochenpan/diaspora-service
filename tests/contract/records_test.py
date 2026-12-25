@@ -1,6 +1,7 @@
 """Records: writing and reading them over HTTP, and with Kafka clients."""
 
 import base64
+import concurrent.futures
 import threading
 import time
 from typing import Any
@@ -145,6 +146,17 @@ def test_read_waits_for_a_record(alice: users.User, topic: str) -> None:
     start = time.monotonic()
     assert alice.read(topic, offset=1, timeout_ms=1000)['records'] == []
     assert 0.9 < time.monotonic() - start < 4
+
+
+def test_reads_that_wait_hold_up_nobody(alice: users.User, topic: str) -> None:
+    # More than the 40 threads that the routes run on.
+    with concurrent.futures.ThreadPoolExecutor(50) as pool:
+        for _ in range(50):
+            pool.submit(alice.read, topic, timeout_ms=4000)
+        time.sleep(1)
+        start = time.monotonic()
+        alice.get('/topics')
+        assert time.monotonic() - start < 1
 
 
 def test_limits_of_a_reply(
