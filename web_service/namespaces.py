@@ -36,8 +36,8 @@ def policy(access: dict[str, core.Access]) -> str:
         names = [name for name, given in access.items() if given is level]
         if names:
             topics = [f'{kafka}:topic/*/{n}' for n in names if '.' in n]
-            spaces = [f'{kafka}:*/{n}.*' for n in names if '.' not in n]
-            allowed.append((actions, topics + spaces))
+            namespaces = [f'{kafka}:*/{n}.*' for n in names if '.' not in n]
+            allowed.append((actions, topics + namespaces))
     statements = [
         {
             'Effect': 'Allow',
@@ -89,8 +89,8 @@ class AwsNamespaces(core.Namespaces):
             FilterExpression='attribute_exists(#user)',
             ExpressionAttributeNames={'#user': user},
         )
-        rows = [row for page in pages for row in page['Items']]
-        given = {str(row['name']): core.Access(str(row[user])) for row in rows}
+        rows = pages.search('Items[]')
+        given = {row['name']: core.Access(row[user]) for row in rows}
         return given | {core.default_namespace(user): core.Access.OWNER}
 
     @override

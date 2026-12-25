@@ -18,7 +18,6 @@ _FOLDER = pathlib.Path(__file__).parents[1] / 'deploy' / 'iam'
 # https://kafka.apache.org/38/security/authorization-and-acls/
 # https://docs.aws.amazon.com/msk/latest/developerguide/kafka-actions.html
 _NEEDS = {
-    'InitProducerIdRequest': ['cluster WriteDataIdempotently'],
     'MetadataRequest': ['topic DescribeTopic'],
     'ListOffsetsRequest': ['topic DescribeTopic'],
     'CreateTopicsRequest': ['topic CreateTopic'],
@@ -35,19 +34,21 @@ _NEEDS = {
 def _service_rights(service: str) -> set[str]:
     """Returns the actions on this AWS service, each after its resource."""
     policy = json.loads((_FOLDER / 'service-policy.json').read_text())
-    return {
-        f'{s["Resource"].split(":")[5]} {action.split(":")[1]}'
-        for s in policy['Statement']
-        for action in s['Action']
-        if action.startswith(f'{service}:')
-    }
+    rights = set()
+    for statement in policy['Statement']:
+        resource = statement['Resource'].split(':')[5]
+        for action in statement['Action']:
+            prefix, name = action.split(':')
+            if prefix == service:
+                rights.add(f'{resource} {name}')
+    return rights
 
 
 def test_the_role_allows_what_an_owner_may_do() -> None:
     role = json.loads((_FOLDER / 'kafka-role-policy.json').read_text())
     owner = json.loads(namespaces.policy({'climate': core.Access.OWNER}))
-    actions = [a for s in owner['Statement'] for a in s['Action']]
-    assert sorted(role['Statement'][0]['Action']) == sorted(actions)
+    anyone, namespace = [s['Action'] for s in owner['Statement']]
+    assert sorted(role['Statement'][0]['Action']) == sorted(anyone + namespace)
 
 
 def test_the_service_may_make_its_calls_to_aws() -> None:

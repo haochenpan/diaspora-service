@@ -99,7 +99,6 @@ service_log 2026-12-26T07:00:00Z | grep -E '(Globus|AWS|Kafka) failed$|(Error|Ex
 | `AWS failed` | `AccessDenied` | The service lacks a right, or the role does not trust its AWS user. [Give the rights](#change-the-rights-in-aws) again. |
 | `AWS failed` | `UnrecognizedClientException` or `InvalidClientTokenId` | The AWS key of the service is inactive or deleted. [Replace it](#replace-the-aws-key). |
 | `Globus failed` or `AWS failed` | Anything else | Globus or AWS is down, or cannot be reached. Wait. |
-| `Kafka failed` | `ClusterAuthorizationFailedError` | The service lacked `WriteDataIdempotently` when it started. It asks only once, and refuses every write from then on. Give the rights again, wait a minute, and [deploy](#deploy-and-check). |
 | `Kafka failed` | `TopicAuthorizationFailedError` or `GroupAuthorizationFailedError` | The service lacks a right on topics or groups. Give the rights again. |
 | `Kafka failed` | Anything else, such as `KafkaTimeoutError`, `InvalidReplicationFactorError` or `Kafka did not finish within 30 seconds` | A broker is down or slow. [Look for an update](#when-amazon-updates-a-broker). |
 

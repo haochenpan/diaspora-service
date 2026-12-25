@@ -107,96 +107,41 @@ jobs:
               }
           }')
 
-          aws lightsail create-container-service-deployment --region us-east-1 \
+          version=$(aws lightsail create-container-service-deployment --region us-east-1 \
               --service-name "$SERVICE_NAME" \
               --containers "$containers" \
-              --public-endpoint containerName=flask,containerPort=8000 > /dev/null
+              --public-endpoint containerName=flask,containerPort=8000 \
+              --query containerService.nextDeployment.version --output text)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Wait for the deployment to become active
-        timeout-minutes: 25
+        timeout-minutes: 20
         run: |
-          version=$(aws lightsail get-container-services --region us-east-1 \
-              --service-name "$SERVICE_NAME" \
-              --query 'containerServices[0].nextDeployment.version' --output text)
-          if [ -z "$version" ] || [ "$version" = "None" ]; then
-            echo "::error::No pending deployment found for $SERVICE_NAME"
-            exit 1
-          fi
-          echo "Waiting for deployment version $version"
-
-          deadline=$((SECONDS + 20 * 60))
-          while [ "$SECONDS" -lt "$deadline" ]; do
-            states=$(aws lightsail get-container-services --region us-east-1 \
-                --service-name "$SERVICE_NAME" \
-                --query 'containerServices[0].[currentDeployment.version, currentDeployment.state, nextDeployment.version, nextDeployment.state]' \
-                --output text)
-            read -r current_version current_state next_version next_state <<< "$states"
-            echo "current: $current_version $current_state, next: $next_version $next_state"
-
-            if [ "$current_version" = "$version" ] && [ "$current_state" = "ACTIVE" ]; then
-              echo "Deployment $version is active"
+          while true; do
+            state=$(aws lightsail get-container-service-deployments --region us-east-1 \
+                --service-name "$SERVICE_NAME" --output text \
+                --query "deployments[?version==\`$VERSION\`].state")
+            echo "Deployment $VERSION is $state"
+            if [ "$state" = ACTIVE ]; then
               exit 0
             fi
-            if [ "$next_version" = "$version" ] && [ "$next_state" = "FAILED" ]; then
-              echo "::error::Deployment $version failed; check the container logs"
-              exit 1
-            fi
-            if [ "$current_version" != "$version" ] && [ "$next_version" != "$version" ]; then
-              echo "::error::Deployment $version is no longer pending and did not become active"
+            if [ "$state" = FAILED ]; then
+              echo "::error::Deployment $VERSION failed; check the container logs"
               exit 1
             fi
             sleep 30
           done
 
-          echo "::error::Deployment $version is not active after 20 minutes"
-          exit 1
-
-      - name: Delete container images no longer needed
+      # The newest 10 images stay, so that their versions can come back.
+      # Lightsail stores at most 150.
+      - name: Delete old container images
         continue-on-error: true
         run: |
-          # Keep the images of the active deployment, of any deployment still
-          # activating, and of the most recent inactive deployment (the
-          # rollback target); delete the rest.
-          if ! deployments=$(aws lightsail get-container-service-deployments --region us-east-1 \
-              --service-name "$SERVICE_NAME" \
-              --query 'deployments[].{version: version, state: state, images: containers.*.image}' \
-              --output json); then
-            echo "::warning::Could not list deployments of $SERVICE_NAME; no images deleted"
-            exit 0
-          fi
-
-          if [ "$(jq '[.[] | select(.state == "ACTIVE")] | length' <<< "$deployments")" -eq 0 ]; then
-            echo "::warning::No active deployment of $SERVICE_NAME found; no images deleted"
-            exit 0
-          fi
-
-          if jq -e '[.[] | select(.state == "ACTIVE" or .state == "ACTIVATING")
-                  | (.images // []) | length] | any(. == 0)' <<< "$deployments" > /dev/null; then
-            echo "::warning::A deployment of $SERVICE_NAME in use names no image; no images deleted"
-            exit 0
-          fi
-
-          keep=$(jq -c '
-              sort_by(.version) | reverse
-              | ([.[] | select(.state == "ACTIVE" or .state == "ACTIVATING") | .images[]]
-                 + ([.[] | select(.state == "INACTIVE" and ((.images // []) | length) > 0)]
-                    | .[:1] | map(.images[])))
-              | unique' <<< "$deployments")
-
-          if ! images=$(aws lightsail get-container-images --region us-east-1 \
-              --service-name "$SERVICE_NAME" \
-              --query 'containerImages[].image' --output json); then
-            echo "::warning::Could not list container images of $SERVICE_NAME; no images deleted"
-            exit 0
-          fi
-
-          echo "Keeping: $(jq -r 'join(", ")' <<< "$keep")"
-
-          jq -r --argjson keep "$keep" '.[] | select(IN($keep[]) | not)' <<< "$images" |
+          aws lightsail get-container-images --region us-east-1 \
+              --service-name "$SERVICE_NAME" --output text \
+              --query 'reverse(sort_by(containerImages, &createdAt))[10:].[image]' |
           while read -r image; do
             echo "Deleting $image"
-            if ! aws lightsail delete-container-image --region us-east-1 \
-                --service-name "$SERVICE_NAME" --image "$image"; then
-              echo "::warning::Could not delete container image $image"
-            fi
+            aws lightsail delete-container-image --region us-east-1 \
+                --service-name "$SERVICE_NAME" --image "$image"
           done

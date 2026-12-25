@@ -4,10 +4,8 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      # Check for updates to GitHub Actions every month
       interval: "monthly"
     groups:
-      # Bump all of them in one pull request
       github-actions:
         patterns:
           - "*"
@@ -15,7 +13,6 @@ updates:
   - package-ecosystem: "docker"
     directory: "/web_service"
     schedule:
-      # Check for updates to the base image every month
       interval: "monthly"
     ignore:
       # Stay on Python 3.14: propose its patch releases and new builds, not
@@ -28,10 +25,8 @@ updates:
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      # Check for updates to the locked dependencies every month
       interval: "monthly"
     groups:
-      # Bump all of them in one pull request
       pip:
         patterns:
           - "*"

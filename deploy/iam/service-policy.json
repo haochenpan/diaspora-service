@@ -22,11 +22,10 @@
       "Resource": "arn:aws:iam::<account-id>:role/diaspora-kafka-client"
     },
     {
-      "Sid": "ConnectAndWriteToTheCluster",
+      "Sid": "ConnectToTheCluster",
       "Effect": "Allow",
       "Action": [
-        "kafka-cluster:Connect",
-        "kafka-cluster:WriteDataIdempotently"
+        "kafka-cluster:Connect"
       ],
       "Resource": "arn:aws:kafka:<region>:<account-id>:cluster/<cluster-name>/<cluster-uuid>"
     },

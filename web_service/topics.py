@@ -52,6 +52,7 @@ class KafkaTopics(core.Topics):
 
     def __init__(self, **settings: Any) -> None:
         """Connects to Kafka, with these settings of kafka-python."""
+        settings['max_in_flight_requests_per_connection'] = _THREADS
         # Both learn within a second of a new partition, and of a broker that
         # is back. The default is 5 minutes.
         settings['metadata_max_age_ms'] = 1000
@@ -60,11 +61,14 @@ class KafkaTopics(core.Topics):
             # It gives up with the request, and stores nothing minutes later.
             delivery_timeout_ms=_WAIT_SECONDS * 1000,
             max_block_ms=_WAIT_SECONDS * 1000,
+            # With a producer ID, one failure of Kafka could end the writes of
+            # all users until a restart.
+            enable_idempotence=False,
         )
+        # Without that ID, only this keeps the records of a partition in order.
+        self._producer._sender.config['guarantee_message_order'] = True
         self._producer._accumulator._batches = _Batches(collections.deque)
-        self._admin = _AdminClient(
-            **settings, max_in_flight_requests_per_connection=_THREADS
-        )
+        self._admin = _AdminClient(**settings)
 
     # --- Topics.
 
@@ -131,9 +135,9 @@ class KafkaTopics(core.Topics):
             kafka.TopicPartition(topic, partition)
             for partition in self._leaders(topic)
         ]
-        first = self._offsets(places, kafka.OffsetSpec.EARLIEST)
-        end = self._offsets(places, kafka.OffsetSpec.LATEST)
-        return {p: range(first[p], end[p]) for p in sorted(first)}
+        earliest = self._offsets(places, kafka.OffsetSpec.EARLIEST)
+        latest = self._offsets(places, kafka.OffsetSpec.LATEST)
+        return {p: range(earliest[p], latest[p]) for p in sorted(earliest)}
 
     # --- Records.
 
@@ -143,8 +147,8 @@ class KafkaTopics(core.Topics):
     ) -> list[future.RecordMetadata]:
         chosen = {r['partition'] for r in records} - {None}
         self._require_partitions(topic, chosen)
-        sent = [self._producer.send(topic, **record) for record in records]
-        return [record.get() for record in sent]
+        futures = [self._producer.send(topic, **record) for record in records]
+        return [f.get() for f in futures]
 
     @override
     def read(
@@ -160,8 +164,8 @@ class KafkaTopics(core.Topics):
         try:
             return self._fetch(place, offset)
         except kafka.errors.OffsetOutOfRangeError:
-            first = self._offsets([place], kafka.OffsetSpec.EARLIEST)
-            return self._fetch(place, first[partition])
+            earliest = self._offsets([place], kafka.OffsetSpec.EARLIEST)
+            return self._fetch(place, earliest[partition])
 
     # --- Committed offsets.
 
@@ -210,7 +214,6 @@ class KafkaTopics(core.Topics):
         request = metadata.MetadataRequest(
             topics=[metadata.MetadataRequest.MetadataRequestTopic(name=topic)],
             allow_auto_topic_creation=False,
-            max_version=9,
         )
         for broker in manager.cluster.brokers():
             while True:
@@ -239,7 +242,7 @@ class KafkaTopics(core.Topics):
     def _offsets(
         self, places: list[kafka.TopicPartition], spec: int
     ) -> dict[int, int]:
-        """Returns the first offset or the end of each of these partitions."""
+        """Returns the earliest or the latest offset of these partitions."""
         found = self._admin.list_partition_offsets(dict.fromkeys(places, spec))
         return {place.partition: o.offset for place, o in found.items()}
 
@@ -250,17 +253,14 @@ class KafkaTopics(core.Topics):
         leaders = self._leaders(place.topic)
         if place.partition not in leaders:
             raise kafka.errors.UnknownTopicOrPartitionError
-        topic = consumer.FetchRequest.FetchTopic
         request = consumer.FetchRequest(
             max_wait_ms=0,
-            min_bytes=1,
             max_bytes=core.MAX_READ_BYTES,
-            session_epoch=-1,
             topics=[
-                topic(
+                consumer.FetchRequest.FetchTopic(
                     topic=place.topic,
                     partitions=[
-                        topic.FetchPartition(
+                        consumer.FetchRequest.FetchTopic.FetchPartition(
                             partition=place.partition,
                             fetch_offset=offset,
                             partition_max_bytes=core.MAX_READ_BYTES,

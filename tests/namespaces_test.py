@@ -25,12 +25,6 @@ def test_key_reaches_only_what_its_user_may_use() -> None:
         'lab.readings': core.Access.WRITE,
         'ns-456789abcdef': core.Access.OWNER,
     }
-    allowed = {
-        (name, action)
-        for statement in json.loads(namespaces.policy(given))['Statement']
-        for name in statement['Resource']
-        for action in statement['Action']
-    }
     read = ['DescribeTopic', 'ReadData', 'DescribeGroup']
     write = [*read, 'WriteData', 'AlterGroup']
     owner = [*write, 'DescribeTransactionalId', 'AlterTransactionalId']
@@ -40,11 +34,14 @@ def test_key_reaches_only_what_its_user_may_use() -> None:
         'topic/*/lab.readings': write,
         '*/ns-456789abcdef.*': owner,
     }
-    assert allowed == {
-        (f'arn:aws:kafka:*:*:{name}', f'kafka-cluster:{action}')
+    assert json.loads(namespaces.policy(given))['Statement'] == [
+        {
+            'Effect': 'Allow',
+            'Action': [f'kafka-cluster:{action}' for action in actions],
+            'Resource': [f'arn:aws:kafka:*:*:{name}'],
+        }
         for name, actions in expected.items()
-        for action in actions
-    }
+    ]
 
 
 def test_key_gets_the_policy_and_the_name_of_its_user() -> None:

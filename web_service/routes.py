@@ -5,13 +5,13 @@ part that does the work. main.py turns the errors into replies.
 """
 
 import asyncio
+import base64
 import contextlib
 import dataclasses
-import functools
 import json
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator
 from typing import Annotated, Any, Literal
 
 import fastapi
@@ -22,7 +22,7 @@ from kafka.consumer import fetcher
 
 from web_service import bodies, core
 
-_LOOK_AGAIN_SECONDS = 0.5  # how often a read that waits asks Kafka
+_POLL_SECONDS = 0.5  # how often a read that waits asks Kafka
 
 router = fastapi.APIRouter(
     prefix='/api/v4',
@@ -76,22 +76,18 @@ Group = Annotated[str, fastapi.Path(pattern=core.GROUP_PATTERN)]
 _changing = asyncio.Lock()
 
 
-def _one_at_a_time[**P, T](
-    route: Callable[P, T],
-) -> Callable[P, Awaitable[T]]:
+async def _wait_for_turn(_: Caller) -> AsyncIterator[None]:
     """Lets only one change of namespaces, topics and permissions run.
 
-    A route waits for its turn without a thread, so other routes go on.
+    A route waits for its turn without a thread, so other routes go on. Who is
+    calling is known before that.
     """
+    async with _changing:
+        yield
 
-    @functools.wraps(route)
-    async def run(*args: P.args, **kwargs: P.kwargs) -> T:
-        async with _changing:
-            return await fastapi.concurrency.run_in_threadpool(
-                route, *args, **kwargs
-            )
 
-    return run
+# With this scope, the turn ends before the reply is sent.
+_ONE_AT_A_TIME = [fastapi.Depends(_wait_for_turn, scope='function')]
 
 
 def _require(
@@ -140,8 +136,9 @@ def list_namespaces(caller: Caller, service: Service) -> bodies.NamespacesReply:
     )
 
 
-@router.put('/namespaces/{namespace}', status_code=201)
-@_one_at_a_time
+@router.put(
+    '/namespaces/{namespace}', status_code=201, dependencies=_ONE_AT_A_TIME
+)
 def create_namespace(
     caller: Caller, service: Service, namespace: Namespace
 ) -> fastapi.Response:
@@ -149,8 +146,9 @@ def create_namespace(
     return _created(service.namespaces.create(namespace, caller))
 
 
-@router.delete('/namespaces/{namespace}', status_code=204)
-@_one_at_a_time
+@router.delete(
+    '/namespaces/{namespace}', status_code=204, dependencies=_ONE_AT_A_TIME
+)
 def delete_namespace(
     caller: Caller, service: Service, namespace: Namespace
 ) -> None:
@@ -178,7 +176,7 @@ def list_topics(caller: Caller, service: Service) -> bodies.TopicsReply:
         topics=[
             bodies.Topic(name=name, num_partitions=partitions, access=access)
             for name, partitions in sorted(service.topics.all().items())
-            if (access := core.access_to(name, given))
+            if (access := core.access_to(name, given)) is not None
         ]
     )
 
@@ -202,8 +200,7 @@ def describe_topic(
     )
 
 
-@router.put('/topics/{topic}', status_code=201)
-@_one_at_a_time
+@router.put('/topics/{topic}', status_code=201, dependencies=_ONE_AT_A_TIME)
 def create_topic(
     caller: Caller,
     service: Service,
@@ -217,12 +214,11 @@ def create_topic(
     given = service.namespaces.access(caller)
     _require(core.Access.OWNER, topic, given)
     owned = [n for n, access in given.items() if access is core.Access.OWNER]
-    num_partitions = body.num_partitions if body else None
+    num_partitions = None if body is None else body.num_partitions
     return _created(service.topics.create(topic, num_partitions, owned))
 
 
-@router.delete('/topics/{topic}', status_code=204)
-@_one_at_a_time
+@router.delete('/topics/{topic}', status_code=204, dependencies=_ONE_AT_A_TIME)
 def delete_topic(caller: Caller, service: Service, topic: Topic) -> None:
     """Deletes a topic with its records, offsets and permissions."""
     _require(core.Access.OWNER, topic, service.namespaces.access(caller))
@@ -251,8 +247,7 @@ def _add_permission_routes(kind: str, pattern: str) -> None:
             ]
         )
 
-    @router.put(path + '/{user}', status_code=201)
-    @_one_at_a_time
+    @router.put(path + '/{user}', status_code=201, dependencies=_ONE_AT_A_TIME)
     def share(
         caller: Caller,
         service: Service,
@@ -271,8 +266,9 @@ def _add_permission_routes(kind: str, pattern: str) -> None:
             service.namespaces.share(name, core.UserId(str(user)), body.access)
         )
 
-    @router.delete(path + '/{user}', status_code=204)
-    @_one_at_a_time
+    @router.delete(
+        path + '/{user}', status_code=204, dependencies=_ONE_AT_A_TIME
+    )
     def unshare(
         caller: Caller,
         service: Service,
@@ -341,13 +337,13 @@ async def read(
                 _to_reply, records, next_offset, value_format
             )
         offset = next_offset  # which is a number, also after 'latest'
-        await asyncio.sleep(min(_LOOK_AGAIN_SECONDS, until - time.monotonic()))
+        await asyncio.sleep(min(_POLL_SECONDS, until - time.monotonic()))
 
 
 def _to_kafka(record: bodies.NewRecord) -> dict[str, Any]:
     """Returns the arguments of KafkaProducer.send for a record."""
     value = _to_bytes(record.value)
-    key = _to_bytes(record.key) if record.key else None
+    key = None if record.key is None else _to_bytes(record.key)
     headers = [(header.name, header.value) for header in record.headers]
     size = len(value) + len(key or b'')
     size += sum(len(name.encode()) + len(data) for name, data in headers)
@@ -390,8 +386,9 @@ def _to_reply(
                 key=_to_data(record.key, core.Encoding.STRING),
                 value=_to_data(record.value, value_format),
                 headers=[
-                    # Without a check, which would take the bytes for base64.
-                    bodies.Header.model_construct(name=name, value=value or b'')
+                    bodies.Header(
+                        name=name, value=base64.b64encode(value or b'')
+                    )
                     for name, value in record.headers
                 ],
             )
@@ -417,9 +414,8 @@ def _to_data(data: bytes | None, wanted: core.Encoding) -> bodies.Data | None:
             return bodies.StringData(
                 type=core.Encoding.STRING, data=data.decode()
             )
-    # Without a check, which would take the bytes for base64.
-    return bodies.BinaryData.model_construct(
-        type=core.Encoding.BINARY, data=data
+    return bodies.BinaryData(
+        type=core.Encoding.BINARY, data=base64.b64encode(data)
     )
 
 

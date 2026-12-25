@@ -80,12 +80,12 @@ async def _on_invalid_request(
 ) -> fastapi.Response:
     reasons = [
         f'{".".join(map(str, wrong["loc"]))}: {wrong["msg"]}'
-        for wrong in error.errors()
+        for wrong in error.errors()[:5]  # a body can hold thousands
     ]
     return _reply(core.ErrorCode.INVALID_REQUEST, '; '.join(reasons))
 
 
-def _on(
+def _handler(
     code: core.ErrorCode, message: str
 ) -> Callable[[fastapi.Request, Exception], Awaitable[fastapi.Response]]:
     """Returns a handler that gives this reply to an error."""
@@ -128,7 +128,7 @@ def create_app(
         _on_invalid_request
     )
     for error, (code, message) in _ERRORS.items():
-        app.exception_handler(error)(_on(code, message))
+        app.exception_handler(error)(_handler(code, message))
     return app
 
 
