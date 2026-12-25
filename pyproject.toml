@@ -45,6 +45,7 @@ dev = [
     "pre-commit",
     "pytest",
     "pytest-xdist",
+    "python-multipart",  # The stand-in for Globus in the tests reads forms.
     "ruff",
 ]
 docs = [

@@ -1,8 +1,7 @@
 name: unit-tests
 
-# The fast test set: every test not marked integration. It is called by
-# tests.yml on every push and pull request, and by deployment.yml before a
-# deploy. It gets no secrets.
+# Every check that needs no secrets. It is called by tests.yml on every push
+# and pull request, and by deployment.yml before a deploy.
 on:
   workflow_call:
 
@@ -10,27 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  # A fixed name, so the check keeps its name when the Python version
-  # changes.
+  # A fixed name, since the protection of main requires `unit / pytest`.
   pytest:
     name: pytest
     timeout-minutes: 10
     runs-on: ubuntu-latest
 
-    # Placeholders that satisfy the service's start-up checks. No AWS
-    # credentials or config are read, and conftest.py fails any test here
-    # that opens a network connection.
     env:
-      AWS_CONFIG_FILE: /dev/null
-      AWS_SHARED_CREDENTIALS_FILE: /dev/null
-      AWS_EC2_METADATA_DISABLED: 'true'
-      AWS_ACCESS_KEY_ID: dummy-not-real
-      AWS_SECRET_ACCESS_KEY: dummy-not-real  # pragma: allowlist secret
-      SERVER_CLIENT_ID: 00000000-0000-0000-0000-000000000000
-      SERVER_SECRET: dummy-not-real  # pragma: allowlist secret
-      AWS_ACCOUNT_ID: '000000000000'
-      AWS_ACCOUNT_REGION: us-east-1
-      MSK_CLUSTER_NAME: dummy
       PYTHON_VERSION: '3.14'
 
     steps:
@@ -64,5 +49,26 @@ jobs:
           python -m pip install --no-deps -e .
           python -m pip install -r requirements-dev.txt -c requirements.txt
 
-      - name: Run unit tests
-        run: pytest tests/ -m "not integration" -vv
+      - name: Check the style
+        run: |
+          ruff check
+          ruff format --check
+
+      - name: Check the types
+        run: mypy
+
+      - name: Check that the service stays within 2,000 lines
+        run: |
+          lines=$(cat web_service/*.py | wc -l)
+          echo "web_service/ has $lines lines"
+          test "$lines" -le 2000
+
+      - name: Start Kafka
+        run: docker compose -f tests/kafka.yml up --detach --wait
+
+      - name: Run the contract tests
+        run: pytest
+
+      - name: Show the log of Kafka
+        if: failure()
+        run: docker compose -f tests/kafka.yml logs --tail 200
