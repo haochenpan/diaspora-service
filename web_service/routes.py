@@ -7,11 +7,10 @@ part that does the work. main.py turns the errors into replies.
 import asyncio
 import contextlib
 import dataclasses
-import functools
 import json
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator
 from typing import Annotated, Any, Literal
 
 import fastapi
@@ -76,22 +75,18 @@ Group = Annotated[str, fastapi.Path(pattern=core.GROUP_PATTERN)]
 _changing = asyncio.Lock()
 
 
-def _one_at_a_time[**P, T](
-    route: Callable[P, T],
-) -> Callable[P, Awaitable[T]]:
+async def _wait_for_turn(_: Caller) -> AsyncIterator[None]:
     """Lets only one change of namespaces, topics and permissions run.
 
-    A route waits for its turn without a thread, so other routes go on.
+    A route waits for its turn without a thread, so other routes go on. Who is
+    calling is known before that.
     """
+    async with _changing:
+        yield
 
-    @functools.wraps(route)
-    async def run(*args: P.args, **kwargs: P.kwargs) -> T:
-        async with _changing:
-            return await fastapi.concurrency.run_in_threadpool(
-                route, *args, **kwargs
-            )
 
-    return run
+# With this scope, the turn ends before the reply is sent.
+_ONE_AT_A_TIME = [fastapi.Depends(_wait_for_turn, scope='function')]
 
 
 def _require(
@@ -140,8 +135,9 @@ def list_namespaces(caller: Caller, service: Service) -> bodies.NamespacesReply:
     )
 
 
-@router.put('/namespaces/{namespace}', status_code=201)
-@_one_at_a_time
+@router.put(
+    '/namespaces/{namespace}', status_code=201, dependencies=_ONE_AT_A_TIME
+)
 def create_namespace(
     caller: Caller, service: Service, namespace: Namespace
 ) -> fastapi.Response:
@@ -149,8 +145,9 @@ def create_namespace(
     return _created(service.namespaces.create(namespace, caller))
 
 
-@router.delete('/namespaces/{namespace}', status_code=204)
-@_one_at_a_time
+@router.delete(
+    '/namespaces/{namespace}', status_code=204, dependencies=_ONE_AT_A_TIME
+)
 def delete_namespace(
     caller: Caller, service: Service, namespace: Namespace
 ) -> None:
@@ -202,8 +199,7 @@ def describe_topic(
     )
 
 
-@router.put('/topics/{topic}', status_code=201)
-@_one_at_a_time
+@router.put('/topics/{topic}', status_code=201, dependencies=_ONE_AT_A_TIME)
 def create_topic(
     caller: Caller,
     service: Service,
@@ -221,8 +217,7 @@ def create_topic(
     return _created(service.topics.create(topic, num_partitions, owned))
 
 
-@router.delete('/topics/{topic}', status_code=204)
-@_one_at_a_time
+@router.delete('/topics/{topic}', status_code=204, dependencies=_ONE_AT_A_TIME)
 def delete_topic(caller: Caller, service: Service, topic: Topic) -> None:
     """Deletes a topic with its records, offsets and permissions."""
     _require(core.Access.OWNER, topic, service.namespaces.access(caller))
@@ -251,8 +246,7 @@ def _add_permission_routes(kind: str, pattern: str) -> None:
             ]
         )
 
-    @router.put(path + '/{user}', status_code=201)
-    @_one_at_a_time
+    @router.put(path + '/{user}', status_code=201, dependencies=_ONE_AT_A_TIME)
     def share(
         caller: Caller,
         service: Service,
@@ -271,8 +265,9 @@ def _add_permission_routes(kind: str, pattern: str) -> None:
             service.namespaces.share(name, core.UserId(str(user)), body.access)
         )
 
-    @router.delete(path + '/{user}', status_code=204)
-    @_one_at_a_time
+    @router.delete(
+        path + '/{user}', status_code=204, dependencies=_ONE_AT_A_TIME
+    )
     def unshare(
         caller: Caller,
         service: Service,
