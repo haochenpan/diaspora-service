@@ -210,7 +210,6 @@ class KafkaTopics(core.Topics):
         request = metadata.MetadataRequest(
             topics=[metadata.MetadataRequest.MetadataRequestTopic(name=topic)],
             allow_auto_topic_creation=False,
-            max_version=9,
         )
         for broker in manager.cluster.brokers():
             while True:
@@ -252,9 +251,7 @@ class KafkaTopics(core.Topics):
             raise kafka.errors.UnknownTopicOrPartitionError
         request = consumer.FetchRequest(
             max_wait_ms=0,
-            min_bytes=1,
             max_bytes=core.MAX_READ_BYTES,
-            session_epoch=-1,
             topics=[
                 consumer.FetchRequest.FetchTopic(
                     topic=place.topic,
