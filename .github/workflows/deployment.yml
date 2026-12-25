@@ -25,12 +25,8 @@ jobs:
     needs: unit
     runs-on: ubuntu-latest
 
-    strategy:
-      matrix:
-        include:
-          - service_name: diaspora-web-service
-            container_name: docker
-            dockerfile_path: web_service/Dockerfile
+    env:
+      SERVICE_NAME: diaspora-web-service
 
     steps:
       - name: Configure AWS credentials
@@ -41,10 +37,6 @@ jobs:
           aws-region: us-east-1
           # The logs are public, and KAFKA_ROLE_ARN holds the account's ID.
           mask-aws-account-id: true
-
-      - name: Verify AWS credential
-        run: |
-          aws sts get-caller-identity > /dev/null
 
       - name: Check that KAFKA_ROLE_ARN is set
         env:
@@ -78,35 +70,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build Docker container for AWS Lightsail
-        env:
-          SERVICE_NAME: ${{ matrix.service_name }}
-          CONTAINER_NAME: ${{ matrix.container_name }}
-          DOCKERFILE_PATH: ${{ matrix.dockerfile_path }}
         run: |
-          echo "SERVICE NAME"
-          echo "$SERVICE_NAME"
-
-          echo "CONTAINER NAME"
-          echo "$CONTAINER_NAME"
-
-          echo "DOCKERFILE PATH"
-          echo "$DOCKERFILE_PATH"
-
-          docker build -t "$CONTAINER_NAME" -f "$DOCKERFILE_PATH" \
+          docker build -t docker -f web_service/Dockerfile \
               --build-arg GIT_SHA="$GITHUB_SHA" .
-          docker images
-
-      - name: Idempotently create Lightsail container service
-        env:
-          SERVICE_NAME: ${{ matrix.service_name }}
-        continue-on-error: true
-        run: |
-          aws lightsail create-container-service --region us-east-1 --service-name "$SERVICE_NAME" --power micro --scale 1
 
       - name: Push Docker image to Lightsail and deploy
         env:
-          SERVICE_NAME: ${{ matrix.service_name }}
-          CONTAINER_NAME: ${{ matrix.container_name }}
           KAFKA_ROLE_ARN: ${{ vars.KAFKA_ROLE_ARN }}
           DOCKER_AWS_ACCESS_KEY_ID: ${{ secrets.DOCKER_AWS_ACCESS_KEY_ID }}
           DOCKER_AWS_SECRET_ACCESS_KEY: ${{ secrets.DOCKER_AWS_SECRET_ACCESS_KEY }}
@@ -115,11 +84,9 @@ jobs:
           DOCKER_SERVER_CLIENT_ID: ${{ secrets.DOCKER_SERVER_CLIENT_ID }}
           DOCKER_SERVER_SECRET: ${{ secrets.DOCKER_SERVER_SECRET }}
         run: |
-          output=$(aws lightsail push-container-image --region us-east-1 --service-name "$SERVICE_NAME" --label "$CONTAINER_NAME" --image "$CONTAINER_NAME")
+          output=$(aws lightsail push-container-image --region us-east-1 --service-name "$SERVICE_NAME" --label docker --image docker)
           image_name=$(echo "$output" | sed -n 's/.*Refer to this image as "\(.*\)" in deployments.*/\1/p')
-
-          echo "IMAGE NAME"
-          echo "$image_name"
+          echo "Image: $image_name"
 
           # AWS_ACCESS_KEY_ID in this job is the key that deploys. The
           # service has its own.
@@ -141,19 +108,12 @@ jobs:
               }
           }')
 
-          public_endpoint=$(jq -n '{
-              "containerName": "flask",
-              "containerPort": 8000
-          }')
-
           aws lightsail create-container-service-deployment --region us-east-1 \
               --service-name "$SERVICE_NAME" \
               --containers "$containers" \
-              --public-endpoint "$public_endpoint" > /dev/null
+              --public-endpoint containerName=flask,containerPort=8000 > /dev/null
 
       - name: Wait for the deployment to become active
-        env:
-          SERVICE_NAME: ${{ matrix.service_name }}
         timeout-minutes: 25
         run: |
           version=$(aws lightsail get-container-services --region us-east-1 \
@@ -193,8 +153,6 @@ jobs:
           exit 1
 
       - name: Delete container images no longer needed
-        env:
-          SERVICE_NAME: ${{ matrix.service_name }}
         continue-on-error: true
         run: |
           # Keep the images of the active deployment, of any deployment still
