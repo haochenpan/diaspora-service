@@ -23,7 +23,7 @@ class User:
         """Returns the status, and the reply or the code of the error."""
         reply = self.http.request(method, path, json=body)
         assert reply.content != b'null'  # no reply has no body
-        found = reply.json() if reply.content else None
+        found: Any = reply.json() if reply.content else None
         if reply.is_error:
             assert set(found) == {'code', 'message'}
             found = found['code']
