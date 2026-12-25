@@ -118,6 +118,7 @@ nav:
       - Test it: 2-testing.md
       - Deploy it: 3-deploying.md
       - Look after it: 4-operating.md
+      - Switch production: 5-switching.md
       - Acknowledgments: acknowledgments.md
   - Spec: https://claude.ai/artifact/14swARMreaRy35FJQxDexK
   - Routes: https://diaspora-web-service.qpp943wkvr7b2.us-east-1.cs.amazonlightsail.com/
