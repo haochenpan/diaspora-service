@@ -1,0 +1,13 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OnlyTheServiceGivesOutAccessKeys",
+      "Effect": "Allow",
+      "Principal": {
+        "AWS": "arn:aws:iam::<account-id>:user/diaspora-service/diaspora-web-service-container"
+      },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}

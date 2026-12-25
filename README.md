@@ -1,43 +1,112 @@
-# Diaspora Event Fabric Service
+# Octopus web service
 
-[![Docs Status](https://github.com/haochenpan/diaspora-service/actions/workflows/docs.yml/badge.svg)](https://github.com/haochenpan/diaspora-service/actions/workflows/docs.yml)
-[![Tests Status](https://github.com/haochenpan/diaspora-service/actions/workflows/tests.yml/badge.svg)](https://github.com/haochenpan/diaspora-service/actions/workflows/tests.yml)
-[![Deployment Status](https://github.com/haochenpan/diaspora-service/actions/workflows/deployment.yml/badge.svg)](https://github.com/haochenpan/diaspora-service/actions/workflows/deployment.yml)
-[![Pre-Commit CI Status](https://results.pre-commit.ci/badge/github/haochenpan/diaspora-service/main.svg)](https://results.pre-commit.ci/latest/github/haochenpan/diaspora-service/main)
-[![MIT License](https://img.shields.io/badge/license-MIT-blue)](https://opensource.org/licenses/MIT)
+[![Tests](https://github.com/haochenpan/diaspora-service/actions/workflows/tests.yml/badge.svg)](https://github.com/haochenpan/diaspora-service/actions/workflows/tests.yml)
+[![Deployment](https://github.com/haochenpan/diaspora-service/actions/workflows/deployment.yml/badge.svg)](https://github.com/haochenpan/diaspora-service/actions/workflows/deployment.yml)
 
-This repository holds the web service of the Diaspora Event Fabric. Users
-sign in with Globus. For each user, the service creates an IAM user
-and a namespace, the prefix of the user's Kafka topic names. It
-creates the user's topics in that namespace on an Amazon MSK cluster, and
-offers REST routes to manage them and to consume records from the topics.
-It is a FastAPI application that runs as one container on AWS Lightsail
-and keeps its records in DynamoDB.
+Octopus is the event fabric of the
+[Diaspora project](https://diaspora-project.github.io/). Scientific programs
+write records, such as a sensor reading or the state of a job, to named topics
+in the cloud. Other programs read them from anywhere, at once or days later.
+This repository holds the web service of Octopus. It creates the topics in a
+Kafka cluster, shares them between users, and writes and reads records over HTTP.
 
-Our goal in the [Diaspora project](https://diaspora-project.github.io/) is
-to develop new methods for building next-generation resilient scientific
-applications capable of executing in an increasingly integrated research
-infrastructure.
+**[Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK)**
+says how to use Octopus, how it works, and how it runs in production. To use it
+from Python, install the
+[Diaspora Event SDK](https://github.com/globus-labs/diaspora-event-sdk).
 
-## Resources
+## Run it on your machine
 
-- [Documentation](https://haochenpan.github.io/diaspora-service/): how the
-  service works, and how to run, test, deploy and operate it.
-- [Diaspora Event SDK](https://github.com/globus-labs/diaspora-event-sdk):
-  the Python SDK for the Diaspora Event Fabric.
+You need Python 3.14 and Docker, and no account. The real service then runs on a
+real Kafka, with a simulated AWS and a stand-in for Globus, which signs users
+in.
 
-    [![PyPI Version](https://img.shields.io/pypi/v/diaspora-event-sdk?color=teal)](https://pypi.org/project/diaspora-event-sdk/)
-    [![Python Versions](https://img.shields.io/pypi/pyversions/diaspora-event-sdk.svg)](https://pypi.org/project/diaspora-event-sdk/)
-    [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+1. Install the service and its tools:
 
-- [Security policy](https://github.com/haochenpan/diaspora-service/blob/main/.github/SECURITY.md):
-  how to report a vulnerability.
+    ```bash
+    git clone https://github.com/haochenpan/diaspora-service.git
+    cd diaspora-service
+    python3.14 -m venv .venv
+    . .venv/bin/activate
+    pip install -r requirements-dev.txt
+    pip install --no-deps -e .
+    ```
 
-## Contact
+2. Start Kafka, and then the service:
 
-For questions or contributions, contact the Diaspora Event Fabric team
-through the repository's
-[issue tracker](https://github.com/haochenpan/diaspora-service/issues).
-Report a vulnerability privately, as the security policy says, and not in
-an issue. To change the code or the docs, read the
-[contributing guide](https://github.com/haochenpan/diaspora-service/blob/main/CONTRIBUTING.md).
+    ```bash
+    docker compose -f tests/kafka.yml up --detach --wait
+    python -m tests.contract.service 8000 127.0.0.1:19092,127.0.0.1:19093
+    ```
+
+    The service prints nothing. After a few seconds,
+    <http://127.0.0.1:8000/> lists every route.
+
+3. In another shell, create a topic, write a record and read it. Here, any UUID
+   signs you in, and is both your Globus ID and your token. The name of a topic
+   starts with a namespace, and yours is `ns-` and the last 12 characters of
+   that UUID:
+
+    ```bash
+    API=http://127.0.0.1:8000/api/v4
+    TOPIC=ns-456789abcdef.readings
+    call() {
+      curl -sS -w ' %{http_code}\n' -H 'Content-Type: application/json' \
+        -H 'Authorization: Bearer 1f0c3a52-8d1b-4c7e-9a44-456789abcdef' "$@"
+    }
+
+    call -X PUT $API/topics/$TOPIC
+    call $API/topics/$TOPIC/records \
+      -d '{"records": [{"value": {"type": "json", "data": {"t": 21.5}}}]}'
+    call $API/topics/$TOPIC/partitions/0/records
+    ```
+
+    It prints each reply with its status:
+
+    ```text
+     201
+    {"offsets":[{"partition":0,"offset":0}]} 200
+    {"records":[{"offset":0,"timestamp":1798188064613,"key":null,"value":{"type":"json","data":{"t":21.5}},"headers":[]}],"next_offset":1} 200
+    ```
+
+Ctrl-C stops the service, which then forgets all namespaces and permissions.
+Kafka goes on running with the topics. This command deletes them and stops Kafka:
+
+```bash
+docker compose -f tests/kafka.yml down --volumes
+```
+
+## Run the tests
+
+The tests need the Kafka from above, and start the service by themselves:
+
+```bash
+pytest
+ruff check
+ruff format --check
+mypy
+```
+
+`pytest -n auto` is faster. The tests in `tests/live/` need the real AWS and
+Globus, so `pytest` leaves them out.
+
+## Find your way in the code
+
+| Path | What it holds |
+| --- | --- |
+| `web_service/routes.py` | The routes, which call the next three files |
+| `web_service/sign_in.py` | Who is calling, from Globus |
+| `web_service/namespaces.py` | Namespaces, permissions and access keys, in AWS |
+| `web_service/topics.py` | Topics, records and offsets, in Kafka |
+| `web_service/core.py` | The names, limits and error codes, and the interfaces of `sign_in.py`, `namespaces.py` and `topics.py` |
+| `web_service/bodies.py` | The JSON of requests and replies |
+| `web_service/main.py` | The start of the service, its settings, and the replies to errors |
+| `tests/contract/` | Tests of every route over HTTP. They describe how the service behaves. |
+| `deploy/` | What production needs: the runbook, the rights in AWS, and the script of the Kafka console |
+
+Start with `core.py`. To change the service, read
+[CONTRIBUTING.md](CONTRIBUTING.md). To look after it in production, read the
+[runbook](deploy/README.md).
+
+The layout of this repository comes from
+[Greg's Python template](https://github.com/gpauloski/python-template).

@@ -5,9 +5,8 @@ on:
     branches:
       - main
     paths-ignore:
-      - "docs/**"
       - "**/*.md"
-      - "mkdocs.yml"
+      - "deploy/**"
   workflow_dispatch:
 
 permissions:
@@ -25,24 +24,27 @@ jobs:
     needs: unit
     runs-on: ubuntu-latest
 
-    strategy:
-      matrix:
-        include:
-          - service_name: diaspora-web-service
-            container_name: docker
-            dockerfile_path: web_service/Dockerfile
+    env:
+      SERVICE_NAME: diaspora-web-service
 
     steps:
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
+          # The logs are public, and KAFKA_ROLE_ARN holds the account's ID.
+          mask-aws-account-id: true
 
-      - name: Verify AWS credential
+      - name: Check that KAFKA_ROLE_ARN is set
+        env:
+          KAFKA_ROLE_ARN: ${{ vars.KAFKA_ROLE_ARN }}
         run: |
-          aws sts get-caller-identity > /dev/null
+          if [ -z "$KAFKA_ROLE_ARN" ]; then
+            echo "::error::Set the repository variable KAFKA_ROLE_ARN to arn:aws:iam::<account-id>:role/diaspora-kafka-client. Nothing was deployed."
+            exit 1
+          fi
 
       # A pinned lightsailctl release, checked against the SHA-256 in the
       # release's lightsailctl_<version>_checksums.txt before it is used.
@@ -67,195 +69,79 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build Docker container for AWS Lightsail
-        env:
-          SERVICE_NAME: ${{ matrix.service_name }}
-          CONTAINER_NAME: ${{ matrix.container_name }}
-          DOCKERFILE_PATH: ${{ matrix.dockerfile_path }}
         run: |
-          echo "SERVICE NAME"
-          echo "$SERVICE_NAME"
-
-          echo "CONTAINER NAME"
-          echo "$CONTAINER_NAME"
-
-          echo "DOCKERFILE PATH"
-          echo "$DOCKERFILE_PATH"
-
-          docker build -t "$CONTAINER_NAME" -f "$DOCKERFILE_PATH" \
+          docker build -t docker -f web_service/Dockerfile \
               --build-arg GIT_SHA="$GITHUB_SHA" .
-          docker images
-
-      - name: Idempotently create Lightsail container service
-        env:
-          SERVICE_NAME: ${{ matrix.service_name }}
-        continue-on-error: true
-        run: |
-          aws lightsail create-container-service --region us-east-1 --service-name "$SERVICE_NAME" --power micro --scale 1
 
       - name: Push Docker image to Lightsail and deploy
         env:
-          SERVICE_NAME: ${{ matrix.service_name }}
-          CONTAINER_NAME: ${{ matrix.container_name }}
-          # The name of the policy under /diaspora-service/ that the service
-          # sets as the permissions boundary of each user it creates. Unset,
-          # the container gets no IAM_USER_PERMISSIONS_BOUNDARY_ARN.
-          BOUNDARY_NAME: ${{ vars.DOCKER_IAM_USER_PERMISSIONS_BOUNDARY_NAME }}
+          KAFKA_ROLE_ARN: ${{ vars.KAFKA_ROLE_ARN }}
+          DOCKER_AWS_ACCESS_KEY_ID: ${{ secrets.DOCKER_AWS_ACCESS_KEY_ID }}
+          DOCKER_AWS_SECRET_ACCESS_KEY: ${{ secrets.DOCKER_AWS_SECRET_ACCESS_KEY }}
+          DOCKER_AWS_ACCOUNT_REGION: ${{ secrets.DOCKER_AWS_ACCOUNT_REGION }}
+          DOCKER_DEFAULT_SERVERS: ${{ secrets.DOCKER_DEFAULT_SERVERS }}
+          DOCKER_SERVER_CLIENT_ID: ${{ secrets.DOCKER_SERVER_CLIENT_ID }}
+          DOCKER_SERVER_SECRET: ${{ secrets.DOCKER_SERVER_SECRET }}
         run: |
-          if [ -n "$BOUNDARY_NAME" ]; then
-            if [[ ! "$BOUNDARY_NAME" =~ ^[A-Za-z0-9+=,.@_-]+$ ]]; then
-              echo "DOCKER_IAM_USER_PERMISSIONS_BOUNDARY_NAME is not an IAM policy name" >&2
-              exit 1
-            fi
-            if [ "$BOUNDARY_NAME" = diaspora-web-service-container ]; then
-              echo "DOCKER_IAM_USER_PERMISSIONS_BOUNDARY_NAME names the service's own policy" >&2
-              exit 1
-            fi
-          fi
-
-          output=$(aws lightsail push-container-image --region us-east-1 --service-name "$SERVICE_NAME" --label "$CONTAINER_NAME" --image "$CONTAINER_NAME")
+          output=$(aws lightsail push-container-image --region us-east-1 --service-name "$SERVICE_NAME" --label docker --image docker)
           image_name=$(echo "$output" | sed -n 's/.*Refer to this image as "\(.*\)" in deployments.*/\1/p')
+          echo "Image: $image_name"
 
-          echo "IMAGE NAME"
-          echo "$image_name"
-
-          containers=$(jq -n --arg image_name "$image_name" \
-              --arg aws_account_id "${{ secrets.DOCKER_AWS_ACCOUNT_ID }}" \
-              --arg aws_accound_region "${{ secrets.DOCKER_AWS_ACCOUNT_REGION }}" \
-              --arg msk_cluster_name "${{ secrets.DOCKER_MSK_CLUSTER_NAME }}" \
-              --arg msk_cluster_arn_suffix "${{ secrets.DOCKER_MSK_CLUSTER_ARN_SUFFIX }}" \
-              --arg aws_access_key_id "${{ secrets.DOCKER_AWS_ACCESS_KEY_ID }}" \
-              --arg aws_secret_access_key "${{ secrets.DOCKER_AWS_SECRET_ACCESS_KEY }}" \
-              --arg client_id "${{ secrets.DOCKER_CLIENT_ID }}" \
-              --arg client_secret "${{ secrets.DOCKER_CLIENT_SECRET }}" \
-              --arg client_scope "${{ secrets.DOCKER_CLIENT_SCOPE }}" \
-              --arg default_servers "${{ secrets.DOCKER_DEFAULT_SERVERS }}" \
-              --arg server_client_id "${{ secrets.DOCKER_SERVER_CLIENT_ID }}" \
-              --arg server_secret "${{ secrets.DOCKER_SERVER_SECRET }}" \
-              --arg boundary_name "$BOUNDARY_NAME" '{
+          # AWS_ACCESS_KEY_ID in this job is the key that deploys. The
+          # service has its own.
+          containers=$(jq -n --arg image_name "$image_name" '{
               "flask": {
                   "image": $image_name,
                   "ports": {
                       "8000": "HTTP"
                   },
-                  "environment": ({
-                      "AWS_ACCOUNT_ID": $aws_account_id,
-                      "AWS_ACCOUNT_REGION": $aws_accound_region,
-                      "MSK_CLUSTER_NAME": $msk_cluster_name,
-                      "MSK_CLUSTER_ARN_SUFFIX": $msk_cluster_arn_suffix,
-                      "AWS_ACCESS_KEY_ID": $aws_access_key_id,
-                      "AWS_SECRET_ACCESS_KEY": $aws_secret_access_key,
-                      "CLIENT_ID": $client_id,
-                      "CLIENT_SECRET": $client_secret,
-                      "CLIENT_SCOPE": $client_scope,
-                      "DEFAULT_SERVERS": $default_servers,
-                      "SERVER_CLIENT_ID": $server_client_id,
-                      "SERVER_SECRET": $server_secret
-                  } + (if $boundary_name == "" then {} else {
-                      "IAM_USER_PERMISSIONS_BOUNDARY_ARN": ("arn:aws:iam::" + $aws_account_id + ":policy/diaspora-service/" + $boundary_name)
-                  } end))
+                  "environment": {
+                      "AWS_ACCESS_KEY_ID": env.DOCKER_AWS_ACCESS_KEY_ID,
+                      "AWS_SECRET_ACCESS_KEY": env.DOCKER_AWS_SECRET_ACCESS_KEY,
+                      "AWS_DEFAULT_REGION": env.DOCKER_AWS_ACCOUNT_REGION,
+                      "DEFAULT_SERVERS": env.DOCKER_DEFAULT_SERVERS,
+                      "KAFKA_ROLE_ARN": env.KAFKA_ROLE_ARN,
+                      "SERVER_CLIENT_ID": env.DOCKER_SERVER_CLIENT_ID,
+                      "SERVER_SECRET": env.DOCKER_SERVER_SECRET
+                  }
               }
           }')
 
-
-          public_endpoint=$(jq -n '{
-              "containerName": "flask",
-              "containerPort": 8000
-          }')
-
-          aws lightsail create-container-service-deployment --region us-east-1 \
+          version=$(aws lightsail create-container-service-deployment --region us-east-1 \
               --service-name "$SERVICE_NAME" \
               --containers "$containers" \
-              --public-endpoint "$public_endpoint" > /dev/null
+              --public-endpoint containerName=flask,containerPort=8000 \
+              --query containerService.nextDeployment.version --output text)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Wait for the deployment to become active
-        env:
-          SERVICE_NAME: ${{ matrix.service_name }}
-        timeout-minutes: 25
+        timeout-minutes: 20
         run: |
-          version=$(aws lightsail get-container-services --region us-east-1 \
-              --service-name "$SERVICE_NAME" \
-              --query 'containerServices[0].nextDeployment.version' --output text)
-          if [ -z "$version" ] || [ "$version" = "None" ]; then
-            echo "::error::No pending deployment found for $SERVICE_NAME"
-            exit 1
-          fi
-          echo "Waiting for deployment version $version"
-
-          deadline=$((SECONDS + 20 * 60))
-          while [ "$SECONDS" -lt "$deadline" ]; do
-            states=$(aws lightsail get-container-services --region us-east-1 \
-                --service-name "$SERVICE_NAME" \
-                --query 'containerServices[0].[currentDeployment.version, currentDeployment.state, nextDeployment.version, nextDeployment.state]' \
-                --output text)
-            read -r current_version current_state next_version next_state <<< "$states"
-            echo "current: $current_version $current_state, next: $next_version $next_state"
-
-            if [ "$current_version" = "$version" ] && [ "$current_state" = "ACTIVE" ]; then
-              echo "Deployment $version is active"
+          while true; do
+            state=$(aws lightsail get-container-service-deployments --region us-east-1 \
+                --service-name "$SERVICE_NAME" --output text \
+                --query "deployments[?version==\`$VERSION\`].state")
+            echo "Deployment $VERSION is $state"
+            if [ "$state" = ACTIVE ]; then
               exit 0
             fi
-            if [ "$next_version" = "$version" ] && [ "$next_state" = "FAILED" ]; then
-              echo "::error::Deployment $version failed; check the container logs"
-              exit 1
-            fi
-            if [ "$current_version" != "$version" ] && [ "$next_version" != "$version" ]; then
-              echo "::error::Deployment $version is no longer pending and did not become active"
+            if [ "$state" = FAILED ]; then
+              echo "::error::Deployment $VERSION failed; check the container logs"
               exit 1
             fi
             sleep 30
           done
 
-          echo "::error::Deployment $version is not active after 20 minutes"
-          exit 1
-
-      - name: Delete container images no longer needed
-        env:
-          SERVICE_NAME: ${{ matrix.service_name }}
+      # The newest 10 images stay, so that their versions can come back.
+      # Lightsail stores at most 150.
+      - name: Delete old container images
         continue-on-error: true
         run: |
-          # Keep the images of the active deployment, of any deployment still
-          # activating, and of the most recent inactive deployment (the
-          # rollback target); delete the rest.
-          if ! deployments=$(aws lightsail get-container-service-deployments --region us-east-1 \
-              --service-name "$SERVICE_NAME" \
-              --query 'deployments[].{version: version, state: state, images: containers.*.image}' \
-              --output json); then
-            echo "::warning::Could not list deployments of $SERVICE_NAME; no images deleted"
-            exit 0
-          fi
-
-          if [ "$(jq '[.[] | select(.state == "ACTIVE")] | length' <<< "$deployments")" -eq 0 ]; then
-            echo "::warning::No active deployment of $SERVICE_NAME found; no images deleted"
-            exit 0
-          fi
-
-          if jq -e '[.[] | select(.state == "ACTIVE" or .state == "ACTIVATING")
-                  | (.images // []) | length] | any(. == 0)' <<< "$deployments" > /dev/null; then
-            echo "::warning::A deployment of $SERVICE_NAME in use names no image; no images deleted"
-            exit 0
-          fi
-
-          keep=$(jq -c '
-              sort_by(.version) | reverse
-              | ([.[] | select(.state == "ACTIVE" or .state == "ACTIVATING") | .images[]]
-                 + ([.[] | select(.state == "INACTIVE" and ((.images // []) | length) > 0)]
-                    | .[:1] | map(.images[])))
-              | unique' <<< "$deployments")
-
-          if ! images=$(aws lightsail get-container-images --region us-east-1 \
-              --service-name "$SERVICE_NAME" \
-              --query 'containerImages[].image' --output json); then
-            echo "::warning::Could not list container images of $SERVICE_NAME; no images deleted"
-            exit 0
-          fi
-
-          echo "Keeping: $(jq -r 'join(", ")' <<< "$keep")"
-
-          jq -r --argjson keep "$keep" '.[] | select(IN($keep[]) | not)' <<< "$images" |
+          aws lightsail get-container-images --region us-east-1 \
+              --service-name "$SERVICE_NAME" --output text \
+              --query 'reverse(sort_by(containerImages, &createdAt))[10:].[image]' |
           while read -r image; do
             echo "Deleting $image"
-            if ! aws lightsail delete-container-image --region us-east-1 \
-                --service-name "$SERVICE_NAME" --image "$image"; then
-              echo "::warning::Could not delete container image $image"
-            fi
+            aws lightsail delete-container-image --region us-east-1 \
+                --service-name "$SERVICE_NAME" --image "$image"
           done
