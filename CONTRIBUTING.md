@@ -3,6 +3,32 @@
 Every change goes through a pull request. A merge to `main` deploys the service
 to production, unless it changes only Markdown files or files in `deploy/`.
 
+## Make a change
+
+1. [Install the service](#run-the-service-on-your-machine), its tools and the
+   Git hooks, and start Kafka.
+2. Change the code and its tests, and [run the tests](#run-the-tests). The
+   chapter
+   [Rules for agents](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#7adf01fa-080b)
+   of the Octopus Documentation has the coding rules, for people too.
+3. If users can see the change, raise `version` in `pyproject.toml`, and say in
+   the pull request what the documentation has to change.
+4. Open a pull request. Write its title as a command, such as "Read a row with
+   strong consistency". `main` accepts it once the checks `unit / pytest` and
+   `pre-commit.ci - pr` pass.
+5. Merge it, and [check the deployment](deploy/README.md#deploy-and-check).
+
+If the hook detect-secrets flags a value that is not a secret, end the line with
+`# pragma: allowlist secret`.
+
+The simulated AWS does not check rights. If you change what the service does in
+AWS or which access a key gives, an administrator of the AWS account also runs
+the live tests of the
+[SDK](https://github.com/globus-labs/diaspora-event-sdk) against your code. Start
+`tests/live/service.py` as its first lines say. Then set the variables that it
+prints, since the tests otherwise use production, and run
+`pytest -m 'live and not slow'` in a checkout of the SDK.
+
 ## Run the service on your machine
 
 You need Python 3.14 and Docker, and no account. The real service then runs on a
@@ -42,6 +68,8 @@ real Kafka, with a simulated AWS and a stand-in for Globus.
     call http://127.0.0.1:8000/api/v4/topics
     ```
 
+    The first call prints nothing, and the second prints your topic.
+
 Ctrl-C stops the service, which then forgets all namespaces and permissions.
 `docker compose -f tests/kafka.yml down --volumes` stops Kafka and deletes the
 topics.
@@ -62,43 +90,12 @@ out.
 
 ## Find your way in the code
 
-Start with `core.py`.
-
-| Path | What it holds |
-| --- | --- |
-| `web_service/routes.py` | The routes, which call the next three files |
-| `web_service/sign_in.py` | Who is calling, from Globus |
-| `web_service/namespaces.py` | Namespaces, permissions and access keys, in AWS |
-| `web_service/topics.py` | Topics, records and offsets, in Kafka |
-| `web_service/core.py` | The names, limits and error codes, and the interfaces of `sign_in.py`, `namespaces.py` and `topics.py` |
-| `web_service/bodies.py` | The JSON of requests and replies |
-| `web_service/main.py` | The start of the service, its settings, and the replies to errors |
-| `tests/contract/` | Tests of every route over HTTP. They describe how the service behaves. |
-| `deploy/` | What production needs: the runbook, the rights in AWS, and the script of the Kafka console |
-
-## Make a change
-
-1. Change the code and its tests, and [run the tests](#run-the-tests). The
-   chapter
-   [Rules for agents](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#7adf01fa-080b)
-   of the Octopus Documentation has the coding rules, for people too.
-2. If users can see the change, raise `version` in `pyproject.toml`, and say in
-   the pull request what the documentation has to change.
-3. Open a pull request. Write its title as a command, such as "Read a row with
-   strong consistency". `main` accepts it once the checks `unit / pytest` and
-   `pre-commit.ci - pr` pass.
-4. Merge it, and [check the deployment](deploy/README.md#deploy-and-check).
-
-If the hook detect-secrets flags a value that is not a secret, end the line with
-`# pragma: allowlist secret`.
-
-The simulated AWS does not check rights. If you change what the service does in
-AWS or which access a key gives, an administrator of the AWS account also runs
-the live tests of the
-[SDK](https://github.com/globus-labs/diaspora-event-sdk) against your code. Start
-`tests/live/service.py` as its first lines say. Then set the variables that it
-prints, since the tests otherwise use production, and run
-`pytest -m 'live and not slow'` in a checkout of the SDK.
+Start with `web_service/core.py`. The chapter
+[Service](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#6b8bfdae-b623) of the
+Octopus Documentation says what each file holds. The tests in `tests/contract/`
+call every route over HTTP, and describe how the service behaves. The layout of
+the repository comes from
+[Greg's Python template](https://github.com/gpauloski/python-template).
 
 ## Ask first
 
