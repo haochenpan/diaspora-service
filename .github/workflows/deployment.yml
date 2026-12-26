@@ -16,7 +16,7 @@ concurrency:
   group: production
 
 jobs:
-  # Runs no tests: the pull request passed them, up to date with main.
+  # Runs no tests, since the pull request passed them on the same files.
   deploy-lightsail-containers:
     runs-on: ubuntu-latest
 
