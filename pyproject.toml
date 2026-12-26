@@ -17,22 +17,6 @@ dependencies = [
 ]
 
 requires-python = ">=3.14"
-authors = [{ name = "Haochen Pan" }, { email = "haochenpan@uchicago.edu" }]
-description = "Diaspora Service"
-readme = "README.md"
-license = { text = "MIT" }
-classifiers = [
-    "License :: OSI Approved :: MIT License",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.14",
-]
-
-[project.urls]
-homepage = "https://diaspora-project.github.io/"
-documentation = "https://claude.ai/artifact/14swARMreaRy35FJQxDexK"
-repository = "https://github.com/haochenpan/diaspora-service"
-
-
 
 [project.optional-dependencies]
 dev = [
@@ -52,14 +36,12 @@ include = ["web_service*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-python_files = ["*_test.py"]
 markers = ["live: needs the real AWS and Globus"]
 addopts = ["-m", "not live"]
 
 # Google's style guide, https://google.github.io/styleguide/pyguide.html
 [tool.ruff]
 line-length = 80
-target-version = "py314"
 
 [tool.ruff.format]
 quote-style = "single"
@@ -98,18 +80,13 @@ ban-relative-imports = "all"
 packages = ["web_service", "tests"]
 strict = true
 untyped_calls_exclude = ["kafka"]
-python_version = "3.14"
 
 # kafka-python does not say that it has types, so mypy skips it unless asked.
 [[tool.mypy.overrides]]
 module = "kafka.*"
 follow_untyped_imports = true
-ignore_errors = true
 
 # It has a subclass of kafka-python's admin client.
 [[tool.mypy.overrides]]
 module = "web_service.topics"
 disallow_untyped_calls = false
-
-[tool.codespell]
-skip = ".git,__pycache__,build,dist,*.egg-info"

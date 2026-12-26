@@ -14,7 +14,6 @@ permissions:
 
 concurrency:
   group: production
-  cancel-in-progress: false
 
 jobs:
   unit:
@@ -36,15 +35,6 @@ jobs:
           aws-region: us-east-1
           # The logs are public, and KAFKA_ROLE_ARN holds the account's ID.
           mask-aws-account-id: true
-
-      - name: Check that KAFKA_ROLE_ARN is set
-        env:
-          KAFKA_ROLE_ARN: ${{ vars.KAFKA_ROLE_ARN }}
-        run: |
-          if [ -z "$KAFKA_ROLE_ARN" ]; then
-            echo "::error::Set the repository variable KAFKA_ROLE_ARN to arn:aws:iam::<account-id>:role/diaspora-kafka-client. Nothing was deployed."
-            exit 1
-          fi
 
       # A pinned lightsailctl release, checked against the SHA-256 in the
       # release's lightsailctl_<version>_checksums.txt before it is used.
