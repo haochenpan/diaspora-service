@@ -241,8 +241,7 @@ deployment. The secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are the
 key of the workflow. The key of the service is in `DOCKER_AWS_ACCESS_KEY_ID` and
 `DOCKER_AWS_SECRET_ACCESS_KEY`.
 
-To add a setting, change `web_service/main.py`, `deployment.yml` and
-`.env.example`.
+To add a setting, change `web_service/main.py` and `deployment.yml`.
 
 ## Look after the Kafka console
 
