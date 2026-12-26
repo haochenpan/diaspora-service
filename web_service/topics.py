@@ -18,6 +18,21 @@ _WAIT_SECONDS = 30  # that a request waits for Kafka to finish something
 _THREADS = 40  # that FastAPI runs routes on
 
 
+def _metadata_request(
+    topics: Collection[str] | None,
+) -> metadata.MetadataRequest:
+    """Returns a request that describes these topics, or all of them.
+
+    That of kafka-python also asks what the service may do with each topic,
+    and Amazon MSK takes about 50 ms for each answer.
+    """
+    topic = metadata.MetadataRequest.MetadataRequestTopic
+    return metadata.MetadataRequest(
+        topics=None if topics is None else [topic(name=t) for t in topics],
+        allow_auto_topic_creation=False,
+    )
+
+
 class _AdminClient(kafka.KafkaAdminClient):
     """Does not believe a broker that just started.
 
@@ -25,11 +40,13 @@ class _AdminClient(kafka.KafkaAdminClient):
     exists.
     """
 
-    async def _get_cluster_metadata(self, topics: Any) -> Any:
-        found = await super()._get_cluster_metadata(topics)
-        if not found['brokers']:
+    async def _get_cluster_metadata(
+        self, topics: Collection[str] | None
+    ) -> Any:
+        found = await self._manager.send(_metadata_request(topics))
+        if not found.brokers:
             raise kafka.errors.BrokerNotAvailableError
-        return found
+        return found.to_dict()
 
 
 class _Batches(collections.defaultdict[kafka.TopicPartition, Any]):
@@ -210,10 +227,7 @@ class KafkaTopics(core.Topics):
         One broker can be behind the others.
         """
         manager = self._admin._manager
-        request = metadata.MetadataRequest(
-            topics=[metadata.MetadataRequest.MetadataRequestTopic(name=topic)],
-            allow_auto_topic_creation=False,
-        )
+        request = _metadata_request([topic])
         for broker in manager.cluster.brokers():
             while True:
                 reply = manager.run(manager.send, request, broker.node_id)
