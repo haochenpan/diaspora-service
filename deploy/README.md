@@ -133,7 +133,8 @@ So the rest can be full after two hours.
 1. Look for the largest topics in the [console](#look-after-the-kafka-console).
 2. Ask the owner to stop the program, and to delete the topic or shorten its
    `retention_ms`. The namespace `ns-456789abcdef` belongs to the user whose
-   Globus ID ends with `456789abcdef`.
+   Globus ID ends with `456789abcdef`. The DynamoDB table `diaspora-names-table`
+   names the owner of any other namespace.
 
 ## Replace the AWS key
 
