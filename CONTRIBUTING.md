@@ -14,8 +14,8 @@ to production, unless it changes only Markdown files or files in `deploy/`.
 3. If users can see the change, raise `version` in `pyproject.toml`, and say in
    the pull request what the documentation has to change.
 4. Open a pull request. Write its title as a command, such as "Read a row with
-   strong consistency". `main` accepts it once the checks `unit / pytest` and
-   `pre-commit.ci - pr` pass.
+   strong consistency". `main` accepts it once the checks `pytest`, `image`
+   and `pre-commit.ci - pr` pass on a branch that is up to date with `main`.
 5. Merge it, and [check the deployment](deploy/README.md#deploy-and-check).
 
 If the hook detect-secrets flags a value that is not a secret, end the line with
