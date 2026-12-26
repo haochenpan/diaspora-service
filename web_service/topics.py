@@ -78,9 +78,9 @@ class KafkaTopics(core.Topics):
             # It gives up with the request, and stores nothing minutes later.
             delivery_timeout_ms=_WAIT_SECONDS * 1000,
             max_block_ms=_WAIT_SECONDS * 1000,
-            # The batches of a partition go out one after the other, so a
-            # request with many records needs large ones.
-            batch_size=1_000_000,
+            # The batches of a partition go out one after the other, so each is
+            # as large as what one read returns.
+            batch_size=core.MAX_READ_BYTES,
             # With a producer ID, one failure of Kafka could end the writes of
             # all users until a restart.
             enable_idempotence=False,
