@@ -97,10 +97,12 @@ jobs:
               }
           }')
 
+          # Under load, the service answers late. By default, Lightsail stops all
+          # requests after two answers that took over 2 seconds.
           version=$(aws lightsail create-container-service-deployment --region us-east-1 \
               --service-name "$SERVICE_NAME" \
               --containers "$containers" \
-              --public-endpoint containerName=flask,containerPort=8000 \
+              --public-endpoint 'containerName=flask,containerPort=8000,healthCheck={timeoutSeconds=10,intervalSeconds=15}' \
               --query containerService.nextDeployment.version --output text)
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
