@@ -48,12 +48,7 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
               "https://github.com/aws/lightsailctl/releases/download/v${LIGHTSAILCTL_VERSION}/${archive}"
           echo "$LIGHTSAILCTL_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
-
-          install_dir="$RUNNER_TEMP/lightsailctl"
-          mkdir -p "$install_dir"
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$install_dir" lightsailctl
-          "$install_dir/lightsailctl" --version
-          echo "$install_dir" >> "$GITHUB_PATH"
+          sudo tar -xzf "$RUNNER_TEMP/$archive" -C /usr/local/bin lightsailctl
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
