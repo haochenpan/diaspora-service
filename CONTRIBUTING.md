@@ -91,9 +91,7 @@ mypy
 Start with `web_service/core.py`. The chapter
 [Service](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#6b8bfdae-b623) of the
 Octopus Documentation says what each file holds. The tests in `tests/contract/`
-call every route over HTTP, and describe how the service behaves. The layout of
-the repository comes from
-[Greg's Python template](https://github.com/gpauloski/python-template).
+call every route over HTTP, and describe how the service behaves.
 
 ## Ask first
 
