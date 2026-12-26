@@ -77,7 +77,6 @@ class KafkaTopics(core.Topics):
         return {
             topic['name']: len(topic['partitions'])
             for topic in self._admin.describe_topics()
-            if not topic['is_internal']
         }
 
     @override

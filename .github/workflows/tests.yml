@@ -17,18 +17,14 @@ jobs:
     uses: ./.github/workflows/unit-tests.yml
 
   # The tests marked `live` need the repository's secrets and the real
-  # Globus, so they run only on main, nightly and by hand, one run at a time.
+  # Globus, so they run only on main, nightly and by hand.
   live:
-    name: live
     if: >-
       github.event_name == 'schedule'
       || github.event_name == 'workflow_dispatch'
       || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     timeout-minutes: 10
     runs-on: ubuntu-latest
-    concurrency:
-      group: live-tests
-      cancel-in-progress: false
 
     env:
       CLIENT_ID: ${{ secrets.DOCKER_CLIENT_ID }}
