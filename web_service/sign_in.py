@@ -1,5 +1,7 @@
 """Signing in: who is calling, from Globus."""
 
+import functools
+import time
 from typing import override
 
 import globus_sdk
@@ -15,9 +17,16 @@ class GlobusSignIn(core.SignIn):
         self._globus = globus_sdk.ConfidentialAppAuthClient(
             client_id, client_secret
         )
+        self._remembered = functools.lru_cache(maxsize=1000)(self._introspect)
 
     @override
     def user(self, token: str) -> core.UserId:
+        # After about 1,000 questions in half a minute, Globus answers nobody
+        # for a while. So an answer counts for up to 30 seconds, as in Globus's
+        # own tools.
+        return self._remembered(token, int(time.time() / 30))
+
+    def _introspect(self, token: str, _period: int) -> core.UserId:
         found = self._globus.oauth2_token_introspect(token)
         if not found['active'] or self._globus.client_id not in found['aud']:
             raise core.ServiceError(
