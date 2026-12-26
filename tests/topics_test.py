@@ -22,7 +22,8 @@ def kafka_topics() -> topics.KafkaTopics:
 def test_broker_that_just_started_is_not_believed(
     kafka_topics: topics.KafkaTopics, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def know_nothing(_: Any) -> metadata.MetadataResponse:
+    async def know_nothing(request: Any, *_: Any) -> metadata.MetadataResponse:
+        assert not request.include_topic_authorized_operations  # it is slow
         return metadata.MetadataResponse(brokers=[], topics=[])
 
     monkeypatch.setattr(kafka_topics._admin._manager, 'send', know_nothing)

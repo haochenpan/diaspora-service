@@ -23,8 +23,8 @@ def _metadata_request(
 ) -> metadata.MetadataRequest:
     """Returns a request that describes these topics, or all of them.
 
-    That of kafka-python also asks what the service may do with each topic,
-    and Amazon MSK takes about 50 ms for each answer.
+    The one in kafka-python's admin client also asks what the service may do
+    with each topic. Amazon MSK takes tens of milliseconds for each answer.
     """
     topic = metadata.MetadataRequest.MetadataRequestTopic
     return metadata.MetadataRequest(
