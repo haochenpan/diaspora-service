@@ -124,6 +124,18 @@ aws kafka list-cluster-operations-v2 --region us-east-1 --output table \
 If only creating and deleting topics stalls, and both brokers run, look at their
 [CPU credits](#look-after-the-kafka-console).
 
+## When a disk of Kafka fills up
+
+AWS sends an email when a disk is more than 60% full. When it is full, nobody can
+write. One user can write 5 MB/s to each broker, and both disks keep every record.
+So the rest can be full after two hours.
+
+1. Look for the largest topics in the [console](#look-after-the-kafka-console).
+2. Ask the owner to stop the program, and to delete the topic or shorten its
+   `retention_ms`. The namespace `ns-456789abcdef` belongs to the user whose
+   Globus ID ends with `456789abcdef`. The DynamoDB table `diaspora-names-table`
+   names the owner of any other namespace.
+
 ## Replace the AWS key
 
 An AWS user can have two keys, so the old one works until the service has the new
@@ -215,8 +227,8 @@ aws iam update-assume-role-policy --role-name diaspora-kafka-client \
   --policy-document "$(render deploy/iam/kafka-role-trust-policy.json)"
 ```
 
-If it works, it prints nothing. To undo it, run it again with the files of the
-commit before.
+If it works, it prints nothing. Kafka accepts new rights after about five
+minutes. To undo it, run it again with the files of the commit before.
 
 ## Change a limit
 
