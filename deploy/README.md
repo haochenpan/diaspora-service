@@ -127,8 +127,8 @@ If only creating and deleting topics stalls, and both brokers run, look at their
 ## When a disk of Kafka fills up
 
 AWS sends an email when a disk is more than 60% full. When it is full, nobody can
-write. One user can write 5 MB/s to each broker, and fills the rest in about four
-hours.
+write. One user can write 5 MB/s to each broker, and both disks keep every record.
+So the rest can be full after two hours.
 
 1. Look for the largest topics in the [console](#look-after-the-kafka-console).
 2. Ask the owner to stop the program, and to delete the topic or shorten its
