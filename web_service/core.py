@@ -222,8 +222,13 @@ class Topics(Protocol):
         topic: str,
         partition: int,
         offset: int | Literal['earliest', 'latest'],
+        timestamp: int | None = None,
     ) -> tuple[list[fetcher.ConsumerRecord], int]:
-        """Returns records at once, if any, and the offset to read next."""
+        """Returns records at once, if any, and the offset to read next.
+
+        If the offset is not a number, a timestamp replaces it. The read then
+        starts at the first record of that time or later, or else at the end.
+        """
 
     def committed(self, group: str, topic: str) -> dict[int, int]:
         """Returns the offset of each partition that has a commit."""

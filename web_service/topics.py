@@ -175,9 +175,15 @@ class KafkaTopics(core.Topics):
         topic: str,
         partition: int,
         offset: int | Literal['earliest', 'latest'],
+        timestamp: int | None = None,
     ) -> tuple[list[fetcher.ConsumerRecord], int]:
         place = kafka.TopicPartition(topic, partition)
-        if isinstance(offset, str):
+        if isinstance(offset, str) and timestamp is not None:
+            # In this order, no record that comes in between is skipped.
+            latest = self._offsets([place], kafka.OffsetSpec.LATEST)[partition]
+            found = self._offsets([place], timestamp)[partition]
+            offset = latest if found < 0 else found
+        elif isinstance(offset, str):
             spec = kafka.OffsetSpec[offset.upper()]
             offset = self._offsets([place], spec)[partition]
         try:
@@ -258,7 +264,10 @@ class KafkaTopics(core.Topics):
     def _offsets(
         self, places: list[kafka.TopicPartition], spec: int
     ) -> dict[int, int]:
-        """Returns the earliest or the latest offset of these partitions."""
+        """Returns the earliest or the latest offset of these partitions.
+
+        If spec is a time, it is that of the first record from then on, or -1.
+        """
         found = self._admin.list_partition_offsets(dict.fromkeys(places, spec))
         return {place.partition: o.offset for place, o in found.items()}
 

@@ -137,6 +137,25 @@ def test_where_a_read_starts(alice: users.User, topic: str) -> None:
     assert users.values(alice.read(topic, offset=99)) == ['a', 'b', 'c']
 
 
+def test_read_from_a_time(alice: users.User, topic: str) -> None:
+    now = int(time.time() * 1000)
+    assert alice.read(topic, timestamp=now) == {'records': [], 'next_offset': 0}
+    for value, later in {'a': 0, 'b': 2000, 'c': 1000, 'd': 3000}.items():
+        alice.write(topic, value, timestamp=now + later)
+    # 'c' is older than 'b', but comes after it.
+    for later, found in {0: 'abcd', 1: 'bcd', 2000: 'bcd', 2001: 'd'}.items():
+        reply = alice.read(topic, timestamp=now + later)
+        assert users.values(reply) == list(found)
+    # After the last record, a read starts at the end, and can wait there.
+    end = now + 3001
+    assert alice.read(topic, timestamp=end) == {'records': [], 'next_offset': 4}
+    threading.Timer(1, alice.write, (topic, 'new')).start()
+    reply = alice.read(topic, timestamp=end, timeout_ms=10_000)
+    assert users.values(reply) == ['new']
+    # A number counts more, so a loop can repeat the timestamp.
+    assert users.values(alice.read(topic, offset=4, timestamp=now)) == ['new']
+
+
 def test_read_waits_for_a_record(alice: users.User, topic: str) -> None:
     threading.Timer(1, alice.write, (topic, 'late')).start()
     start = time.monotonic()
@@ -219,6 +238,8 @@ def test_records_that_are_refused(
         'offset=-1',
         'offset=first',
         f'offset={2**63}',
+        'timestamp=-1',
+        'timestamp=9:00',
         'timeout_ms=10001',
         'value_format=text',
     ],
