@@ -98,6 +98,7 @@ service_log 2026-12-26T07:00:00Z | grep -E '(Globus|AWS|Kafka) failed$|(Error|Ex
 | `Globus failed` | `401` | Globus refuses `SERVER_SECRET`. [Replace it](#replace-the-globus-secret). |
 | `AWS failed` | `AccessDenied` | The service lacks a right, or the role does not trust its AWS user. [Give the rights](#change-the-rights-in-aws) again. |
 | `AWS failed` | `UnrecognizedClientException` or `InvalidClientTokenId` | The AWS key of the service is inactive or deleted. [Replace it](#replace-the-aws-key). |
+| `AWS failed` | `ParamValidationError` | The repository variable `KAFKA_ROLE_ARN` is empty or wrong. Set it to the ARN of the role `diaspora-kafka-client`, and [deploy](#deploy-and-check). |
 | `Globus failed` or `AWS failed` | Anything else | Globus or AWS is down, or cannot be reached. Wait. |
 | `Kafka failed` | `TopicAuthorizationFailedError` or `GroupAuthorizationFailedError` | The service lacks a right on topics or groups. Give the rights again. |
 | `Kafka failed` | Anything else, such as `KafkaTimeoutError`, `InvalidReplicationFactorError` or `Kafka did not finish within 30 seconds` | A broker is down or slow. [Look for an update](#when-amazon-updates-a-broker). |
