@@ -195,6 +195,7 @@ def test_limits_of_a_request(alice: users.User, topic: str) -> None:
         {'value': 'x'},
         users.record('x', 'text'),
         users.record('not base64', 'binary'),
+        users.record('-_-_', 'binary'),  # the URL-safe form
         users.record(5, 'string'),
         users.record('x', partition=-1),
         users.record('x', partition=2**31),

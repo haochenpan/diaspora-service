@@ -3,7 +3,8 @@
 Haochen changes this file. Agents write the code behind it.
 """
 
-from typing import Annotated, Literal
+import base64
+from typing import Annotated, Literal, override
 
 import pydantic
 
@@ -12,6 +13,18 @@ from web_service import core
 # Kafka's own ranges. A larger number would fail only inside Kafka.
 Int32 = Annotated[int, pydantic.Field(ge=0, lt=2**31)]
 Int64 = Annotated[int, pydantic.Field(ge=0, lt=2**63)]
+
+
+class _Base64(pydantic.Base64Encoder):
+    """Refuses other characters, which pydantic would leave out."""
+
+    @classmethod
+    @override
+    def decode(cls, data: bytes) -> bytes:
+        return base64.b64decode(data, validate=True)
+
+
+Bytes = Annotated[bytes, pydantic.EncodedBytes(encoder=_Base64)]
 
 
 class Body(pydantic.BaseModel):
@@ -105,7 +118,7 @@ class BinaryData(Body):
     """A key or a value that is bytes. In JSON they are base64 text."""
 
     type: Literal[core.Encoding.BINARY]
-    data: pydantic.Base64Bytes
+    data: Bytes
 
 
 Data = Annotated[
@@ -117,7 +130,7 @@ class Header(Body):
     """A header of a record. Its value is base64 text."""
 
     name: str
-    value: pydantic.Base64Bytes = b''
+    value: Bytes = b''
 
 
 class NewRecord(Body):
