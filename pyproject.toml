@@ -17,7 +17,6 @@ dependencies = [
 ]
 
 requires-python = ">=3.14"
-description = "Diaspora Service"
 
 [project.optional-dependencies]
 dev = [

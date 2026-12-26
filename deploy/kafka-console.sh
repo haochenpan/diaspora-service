@@ -3,7 +3,6 @@
 # adapted from https://raw.githubusercontent.com/mikegcoleman/todo/master/lightsail-compose.sh
 # and https://stackoverflow.com/a/33370375
 
-# Set the front-end for apt to noninteractive to avoid prompts during package installation
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update && apt-get -o Dpkg::Options::="--force-confold" dist-upgrade -q -y --allow-downgrades

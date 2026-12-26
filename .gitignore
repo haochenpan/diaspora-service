@@ -2,7 +2,6 @@ __pycache__/
 build/
 *.egg-info/
 .env
-secrets.sh
+secrets*.sh
 *venv*
 .DS_Store
-secrets2.sh
