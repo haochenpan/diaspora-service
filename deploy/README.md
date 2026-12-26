@@ -1,9 +1,9 @@
 # Runbook
 
 These are the commands for whoever looks after Octopus in production. The
-chapter "CI/CD" of the
-[Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK)
-explains what runs where, how a deployment works, and how to go back.
+chapter [CI/CD](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#8a3db746-6f24)
+of the Octopus Documentation explains what runs where, how a deployment works,
+and how to go back.
 
 You need bash or zsh, `jq`, the GitHub CLI in a checkout of this repository, and
 the AWS CLI with an administrator's credentials. The commands that change

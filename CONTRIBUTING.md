@@ -3,25 +3,91 @@
 Every change goes through a pull request. A merge to `main` deploys the service
 to production, unless it changes only Markdown files or files in `deploy/`.
 
-## Make a change
+## Run the service on your machine
 
-1. [Set up your machine](README.md#run-it-on-your-machine), and install the Git
-   hooks:
+You need Python 3.14 and Docker, and no account. The real service then runs on a
+real Kafka, with a simulated AWS and a stand-in for Globus.
+
+1. Install the service, its tools and the Git hooks:
 
     ```bash
+    git clone https://github.com/haochenpan/diaspora-service.git
+    cd diaspora-service
+    python3.14 -m venv .venv
+    . .venv/bin/activate
+    pip install -r requirements-dev.txt
+    pip install --no-deps -e .
     pre-commit install
     ```
 
-2. Change the code and its tests, and [run the tests](README.md#run-the-tests).
-   The chapter "Rules for agents" of the
-   [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK)
-   has the coding rules, for people too.
-3. If users can see the change, raise `version` in `pyproject.toml`, and say in
+2. Start Kafka, and then the service:
+
+    ```bash
+    docker compose -f tests/kafka.yml up --detach --wait
+    python -m tests.contract.service 8000 127.0.0.1:19092,127.0.0.1:19093
+    ```
+
+    The service prints nothing. After a few seconds, <http://127.0.0.1:8000/>
+    lists every route.
+
+3. In another shell, create a topic and list your topics. Here, any UUID signs
+   you in, and is both your Globus ID and your token. Your default namespace is
+   `ns-` and the last 12 characters of that UUID.
+
+    ```bash
+    call() {
+      curl -sS -H 'Authorization: Bearer 1f0c3a52-8d1b-4c7e-9a44-456789abcdef' "$@"
+    }
+    call -X PUT http://127.0.0.1:8000/api/v4/topics/ns-456789abcdef.readings
+    call http://127.0.0.1:8000/api/v4/topics
+    ```
+
+Ctrl-C stops the service, which then forgets all namespaces and permissions.
+`docker compose -f tests/kafka.yml down --volumes` stops Kafka and deletes the
+topics.
+
+## Run the tests
+
+The tests need the Kafka from above, and start the service by themselves:
+
+```bash
+pytest -n auto
+ruff check
+ruff format --check
+mypy
+```
+
+The tests in `tests/live/` need the real AWS and Globus, so `pytest` leaves them
+out.
+
+## Find your way in the code
+
+Start with `core.py`.
+
+| Path | What it holds |
+| --- | --- |
+| `web_service/routes.py` | The routes, which call the next three files |
+| `web_service/sign_in.py` | Who is calling, from Globus |
+| `web_service/namespaces.py` | Namespaces, permissions and access keys, in AWS |
+| `web_service/topics.py` | Topics, records and offsets, in Kafka |
+| `web_service/core.py` | The names, limits and error codes, and the interfaces of `sign_in.py`, `namespaces.py` and `topics.py` |
+| `web_service/bodies.py` | The JSON of requests and replies |
+| `web_service/main.py` | The start of the service, its settings, and the replies to errors |
+| `tests/contract/` | Tests of every route over HTTP. They describe how the service behaves. |
+| `deploy/` | What production needs: the runbook, the rights in AWS, and the script of the Kafka console |
+
+## Make a change
+
+1. Change the code and its tests, and [run the tests](#run-the-tests). The
+   chapter
+   [Rules for agents](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#7adf01fa-080b)
+   of the Octopus Documentation has the coding rules, for people too.
+2. If users can see the change, raise `version` in `pyproject.toml`, and say in
    the pull request what the documentation has to change.
-4. Open a pull request. Write its title as a command, such as "Read a row with
+3. Open a pull request. Write its title as a command, such as "Read a row with
    strong consistency". `main` accepts it once the checks `unit / pytest` and
    `pre-commit.ci - pr` pass.
-5. Merge it, and [check the deployment](deploy/README.md#deploy-and-check).
+4. Merge it, and [check the deployment](deploy/README.md#deploy-and-check).
 
 If the hook detect-secrets flags a value that is not a secret, end the line with
 `# pragma: allowlist secret`.
