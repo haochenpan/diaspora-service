@@ -16,6 +16,7 @@ from web_service import core
 
 _WAIT_SECONDS = 30  # that a request waits for Kafka to finish something
 _THREADS = 40  # that FastAPI runs routes on
+_MAX_COMPACTION_LAG_MS = 86_400_000  # a day
 
 
 def _metadata_request(
@@ -105,6 +106,8 @@ class KafkaTopics(core.Topics):
         topic: str,
         num_partitions: int | None,
         owned_namespaces: Collection[str],
+        retention_ms: int | None = None,
+        cleanup_policy: Literal['delete', 'compact'] | None = None,
     ) -> bool:
         until = time.monotonic() + _WAIT_SECONDS
         topics = self.all()
@@ -127,10 +130,28 @@ class KafkaTopics(core.Topics):
                 core.ErrorCode.LIMIT_EXCEEDED,
                 f'Your topics have {used} of {core.MAX_PARTITIONS} partitions',
             )
+        # Kafka deletes and compacts only files that it has finished. By default
+        # it fills one for 7 days, or up to 1 GiB.
+        configs = {
+            'retention.ms': retention_ms,
+            'segment.ms': retention_ms,
+            'cleanup.policy': cleanup_policy,
+            'max.compaction.lag.ms': cleanup_policy and _MAX_COMPACTION_LAG_MS,
+        }
+        configs = {name: value for name, value in configs.items() if value}
         if not current:
-            self._admin.create_topics({topic: {'num_partitions': wanted}})
+            self._admin.create_topics(
+                {topic: {'num_partitions': wanted, 'configs': configs}}
+            )
         elif added:
             self._admin.create_partitions({topic: wanted})
+        if current and configs:
+            resource = kafka.admin.ConfigResource('TOPIC', topic, configs)
+            done = self._admin.alter_configs(
+                [resource], raise_on_unknown=False
+            )['topic'][topic]
+            if done != 'OK':  # kafka-python returns the error as text
+                raise kafka.errors.KafkaError(done)
         self._wait_for_brokers(topic, wanted, until)
         while len(self._producer.partitions_for(topic)) != wanted:
             _pause(until)
@@ -167,6 +188,11 @@ class KafkaTopics(core.Topics):
         chosen = {r['partition'] for r in records} - {None}
         self._require_partitions(topic, chosen)
         futures = [self._producer.send(topic, **record) for record in records]
+        # A compacted topic refuses a record without a key, and with it others
+        # that were sent together. Only the error of the first one says why.
+        for record, sent in zip(records, futures, strict=True):
+            if record.get('key') is None:
+                sent.get()
         return [f.get() for f in futures]
 
     @override

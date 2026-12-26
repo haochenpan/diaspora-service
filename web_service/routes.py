@@ -207,15 +207,17 @@ def create_topic(
     topic: Topic,
     body: bodies.TopicRequest | None = None,
 ) -> fastapi.Response:
-    """Creates a topic, or adds partitions to it.
+    """Creates a topic, or changes its partitions and settings.
 
-    Answers 204 if the topic exists already.
+    What is left out stays as it is. Answers 204 if the topic exists already.
     """
     given = service.namespaces.access(caller)
     _require(core.Access.OWNER, topic, given)
     owned = [n for n, access in given.items() if access is core.Access.OWNER]
-    num_partitions = None if body is None else body.num_partitions
-    return _created(service.topics.create(topic, num_partitions, owned))
+    settings = (body or bodies.TopicRequest()).model_dump()
+    return _created(
+        service.topics.create(topic, owned_namespaces=owned, **settings)
+    )
 
 
 @router.delete('/topics/{topic}', status_code=204, dependencies=_ONE_AT_A_TIME)

@@ -36,6 +36,8 @@
         "kafka-cluster:CreateTopic",
         "kafka-cluster:DescribeTopic",
         "kafka-cluster:AlterTopic",
+        "kafka-cluster:DescribeTopicDynamicConfiguration",
+        "kafka-cluster:AlterTopicDynamicConfiguration",
         "kafka-cluster:DeleteTopic",
         "kafka-cluster:ReadData",
         "kafka-cluster:WriteData"

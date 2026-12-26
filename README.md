@@ -6,7 +6,8 @@ Octopus is the event fabric of the
 [Diaspora project](https://diaspora-project.github.io/). It carries records of
 events, such as the reading of an instrument or the state of a job, between
 scientific programs. One program writes them to a topic in the cloud, and others
-read them from anywhere. A topic keeps each record for at least 7 days.
+read them from anywhere. A topic keeps each record for at least 7 days,
+unless its owner chooses otherwise.
 
 This repository holds the web service of Octopus. It stands in front of an
 Apache Kafka cluster on Amazon MSK, and offers:

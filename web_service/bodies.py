@@ -50,6 +50,10 @@ class TopicRequest(Body):
     """The settings of a topic. One that is left out stays as it is."""
 
     num_partitions: Annotated[int, pydantic.Field(ge=1)] | None = None
+    retention_ms: int | None = pydantic.Field(
+        default=None, ge=core.MIN_RETENTION_MS, le=core.MAX_RETENTION_MS
+    )
+    cleanup_policy: Literal['delete', 'compact'] | None = None
 
 
 class Topic(pydantic.BaseModel):
