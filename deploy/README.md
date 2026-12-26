@@ -81,7 +81,6 @@ If a deployment does not become active, the last lines of the log say why:
 
 - `Unable to bootstrap from` means that Kafka is down, or that it refused the
   AWS key or the rights of the service.
-- `Invalid endpoint` means that the region is empty.
 - `KeyError` names a setting that `deployment.yml` does not pass on.
 
 ## Find the cause of a 502
