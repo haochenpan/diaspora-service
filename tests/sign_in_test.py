@@ -25,16 +25,15 @@ def test_globus_is_asked_about_a_token_every_30_seconds(
     )
     globus = sign_in.GlobusSignIn('octopus', 'secret')
 
-    monkeypatch.setattr(time, 'time', lambda: 30.0)
-    assert [globus.user(t) for t in ('ann', 'bob', 'ann')] == [
-        'ann',
-        'bob',
-        'ann',
-    ]
+    now = 0
+    monkeypatch.setattr(time, 'monotonic', lambda: now)
+    assert globus.user('ann') == 'ann'
+    assert globus.user('bob') == 'bob'
+    now = 29
+    assert globus.user('ann') == 'ann'
     assert asked == ['ann', 'bob']
-
-    monkeypatch.setattr(time, 'time', lambda: 60.0)
-    globus.user('ann')
+    now = 30
+    assert globus.user('ann') == 'ann'
     assert asked == ['ann', 'bob', 'ann']
 
     for _ in range(2):  # a refusal is not remembered

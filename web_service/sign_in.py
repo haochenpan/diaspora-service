@@ -24,9 +24,9 @@ class GlobusSignIn(core.SignIn):
         # After about 1,000 questions in half a minute, Globus answers nobody
         # for a while. So an answer counts for up to 30 seconds, as in Globus's
         # own tools.
-        return self._remembered(token, int(time.time() / 30))
+        return self._remembered(token, time.monotonic() // 30)
 
-    def _introspect(self, token: str, _period: int) -> core.UserId:
+    def _introspect(self, token: str, _period: float) -> core.UserId:
         found = self._globus.oauth2_token_introspect(token)
         if not found['active'] or self._globus.client_id not in found['aud']:
             raise core.ServiceError(
