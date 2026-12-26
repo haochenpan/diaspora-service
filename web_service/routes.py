@@ -318,10 +318,12 @@ async def read(
     offset: bodies.Int64 | Literal['earliest', 'latest'] = 'earliest',
     timeout_ms: Annotated[int, fastapi.Query(ge=0, le=core.MAX_TIMEOUT_MS)] = 0,
     value_format: core.Encoding = core.Encoding.JSON,
+    timestamp: bodies.Int64 | None = None,
 ) -> bodies.ReadReply:
     """Reads records from one partition, and waits if there are none yet.
 
-    Start the next read at next_offset.
+    With a timestamp, the read starts at the first record of that time or
+    later, unless offset is a number. Start the next read at next_offset.
     """
     # While it waits, it holds no thread.
     in_thread = fastapi.concurrency.run_in_threadpool
@@ -330,13 +332,13 @@ async def read(
     _require(core.Access.READ, topic, given)
     while True:
         records, next_offset = await in_thread(
-            service.topics.read, topic, partition, offset
+            service.topics.read, topic, partition, offset, timestamp
         )
         if records or time.monotonic() >= until:
             return await in_thread(
                 _to_reply, records, next_offset, value_format
             )
-        offset = next_offset  # which is a number, also after 'latest'
+        offset = next_offset  # a number, so the timestamp no longer counts
         await asyncio.sleep(min(_POLL_SECONDS, until - time.monotonic()))
 
 
