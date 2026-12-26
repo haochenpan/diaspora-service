@@ -81,7 +81,6 @@ If a deployment does not become active, the last lines of the log say why:
 
 - `Unable to bootstrap from` means that Kafka is down, or that it refused the
   AWS key or the rights of the service.
-- `Invalid endpoint` means that the region is empty.
 - `KeyError` names a setting that `deployment.yml` does not pass on.
 
 ## Find the cause of a 502
@@ -241,8 +240,7 @@ deployment. The secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are the
 key of the workflow. The key of the service is in `DOCKER_AWS_ACCESS_KEY_ID` and
 `DOCKER_AWS_SECRET_ACCESS_KEY`.
 
-To add a setting, change `web_service/main.py`, `deployment.yml` and
-`.env.example`.
+To add a setting, change `web_service/main.py` and `deployment.yml`.
 
 ## Look after the Kafka console
 
