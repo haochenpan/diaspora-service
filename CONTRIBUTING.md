@@ -24,10 +24,11 @@ If the hook detect-secrets flags a value that is not a secret, end the line with
 The tests run on a simulated AWS, which does not check rights. If you change what
 the service does in AWS or which access a key gives, an administrator of the AWS
 account also runs the live tests of the
-[SDK](https://github.com/globus-labs/diaspora-event-sdk) against your code. Start
-`tests/live/service.py` as its first lines say. Then set the variables that it
-prints, since the tests otherwise use production, and run
-`pytest -m 'live and not slow'` in a checkout of the SDK.
+[SDK](https://github.com/globus-labs/diaspora-event-sdk) against your code. They
+then use the real AWS, but a stand-in for Globus. Start `tests/live/service.py`
+as its first lines say. Then set the variables that it prints, since the tests
+otherwise use production, and run `pytest -m 'live and not slow'` in a checkout
+of the SDK.
 
 ## Run the service on your machine
 
@@ -84,9 +85,6 @@ ruff check
 ruff format --check
 mypy
 ```
-
-The tests in `tests/live/` need the real AWS and Globus, so `pytest` leaves them
-out.
 
 ## Find your way in the code
 

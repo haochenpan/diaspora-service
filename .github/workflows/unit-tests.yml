@@ -1,7 +1,7 @@
 name: unit-tests
 
-# Every check that needs no secrets. tests.yml calls it for each pull request
-# and each push to main, and deployment.yml before a deploy.
+# tests.yml calls this workflow for each pull request, and deployment.yml before
+# a deploy.
 on:
   workflow_call:
 
@@ -50,7 +50,7 @@ jobs:
       - name: Start Kafka
         run: docker compose -f tests/kafka.yml up --detach --wait
 
-      - name: Run the contract tests
+      - name: Run the tests
         run: pytest
 
       - name: Show the log of Kafka
