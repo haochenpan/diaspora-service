@@ -85,9 +85,6 @@ ruff format --check
 mypy
 ```
 
-The tests in `tests/live/` need the real AWS and Globus, so `pytest` leaves them
-out.
-
 ## Find your way in the code
 
 Start with `web_service/core.py`. The chapter

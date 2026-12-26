@@ -1,1 +1,1 @@
-"""Tests on the real Globus. They need the secrets of the repository."""
+"""The service on the real AWS, for the live tests of the SDK."""
