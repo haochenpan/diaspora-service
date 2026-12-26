@@ -25,9 +25,10 @@ The tests run on a simulated AWS, which does not check rights. If you change wha
 the service does in AWS or which access a key gives, an administrator of the AWS
 account also runs the live tests of the
 [SDK](https://github.com/globus-labs/diaspora-event-sdk) against your code. They
-use the real AWS and Globus. Start `tests/live/service.py` as its first lines
-say. Then set the variables that it prints, since the tests otherwise use
-production, and run `pytest -m 'live and not slow'` in a checkout of the SDK.
+then use the real AWS, but a stand-in for Globus. Start `tests/live/service.py`
+as its first lines say. Then set the variables that it prints, since the tests
+otherwise use production, and run `pytest -m 'live and not slow'` in a checkout
+of the SDK.
 
 ## Run the service on your machine
 
