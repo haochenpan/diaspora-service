@@ -43,6 +43,8 @@ MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_READ_BYTES = 1024 * 1024  # a larger record is returned on its own
 MAX_TIMEOUT_MS = 10_000  # that a read waits for a record
 KEY_SECONDS = 900  # that an access key lives
+MIN_RETENTION_MS = 3_600_000  # an hour
+MAX_RETENTION_MS = 2_592_000_000  # 30 days
 
 
 # --- Choices.
@@ -191,12 +193,15 @@ class Topics(Protocol):
         topic: str,
         num_partitions: int | None,
         owned_namespaces: Collection[str],
+        retention_ms: int | None = None,
+        cleanup_policy: Literal['delete', 'compact'] | None = None,
     ) -> bool:
-        """Creates a topic or adds partitions. Returns whether it is new.
+        """Creates or changes a topic. Returns whether it is new.
 
         Waits until every broker knows the topic with all its partitions.
         Without a number, a new topic gets one partition and an existing one
-        stays as it is. Refuses fewer partitions than the topic has with
+        stays as it is. The settings work the same way, and their defaults are
+        those of the cluster. Refuses fewer partitions than the topic has with
         INVALID_REQUEST, and more than MAX_PARTITIONS for all topics in the
         owned namespaces together with LIMIT_EXCEEDED.
         """

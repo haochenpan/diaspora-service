@@ -52,6 +52,10 @@ _ERRORS: dict[int | type[Exception], tuple[core.ErrorCode, str]] = {
         core.ErrorCode.NOT_FOUND,
         'The topic or the partition does not exist',
     ),
+    kafka.errors.InvalidRecordError: (
+        core.ErrorCode.INVALID_REQUEST,
+        'The topic is compacted, and takes only records with a key',
+    ),
     kafka.errors.UnknownMemberIdError: (
         core.ErrorCode.GROUP_IN_USE,
         'A Kafka client is using the consumer group',

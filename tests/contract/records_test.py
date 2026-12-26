@@ -104,6 +104,18 @@ def test_kafka_clients_and_http_choose_the_same_partition(
         assert place['partition'] == sent.partition
 
 
+def test_compacted_topic_takes_only_records_with_a_key(
+    alice: users.User,
+) -> None:
+    topic = f'{alice.namespace}.states'
+    alice.put(f'/topics/{topic}', {'cleanup_policy': 'compact'})
+    alice.put(f'/topics/{topic}')  # which leaves the policy as it is
+    alice.write(topic, 'on', key={'type': 'string', 'data': 'lab-3'})
+    records = {'records': [users.record('off')]}
+    assert alice.post(f'/topics/{topic}/records', records) == BAD
+    assert users.values(alice.read(topic)) == ['on']
+
+
 def test_partitions(alice: users.User) -> None:
     topic = f'{alice.namespace}.wide'
     alice.put(f'/topics/{topic}', {'num_partitions': 2})

@@ -22,6 +22,10 @@ _NEEDS = {
     'ListOffsetsRequest': ['topic DescribeTopic'],
     'CreateTopicsRequest': ['topic CreateTopic'],
     'CreatePartitionsRequest': ['topic AlterTopic'],
+    'IncrementalAlterConfigsRequest': [
+        'topic DescribeTopicDynamicConfiguration',
+        'topic AlterTopicDynamicConfiguration',
+    ],
     'DeleteTopicsRequest': ['topic DeleteTopic'],
     'ProduceRequest': ['topic WriteData'],
     'FetchRequest': ['topic ReadData'],
@@ -80,7 +84,7 @@ def test_the_service_may_send_its_requests_to_kafka(
     topic = group = f'iam-{uuid.uuid4().hex[:8]}.data'
     part = topics.KafkaTopics(bootstrap_servers=conftest.KAFKA)
     part.create(topic, 1, [])
-    part.create(topic, 2, [])
+    part.create(topic, 2, [], core.MIN_RETENTION_MS)
     part.produce(topic, [{'value': b'1', 'partition': 0}])
     part.read(topic, 0, 'earliest')
     part.commit(group, topic, {0: 1})

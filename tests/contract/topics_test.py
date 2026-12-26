@@ -1,6 +1,7 @@
 """Topics: names, partitions, limits and deletion."""
 
 import concurrent.futures
+from typing import Any
 
 import pytest
 
@@ -31,6 +32,22 @@ def test_partitions_can_only_be_added(alice: users.User) -> None:
     assert alice.put(path, {'num_partitions': 0}) == refused
     assert alice.put(path, {'partitions': 9}) == refused  # misspelled
     assert len(alice.get(path)[1]['partitions']) == 5
+
+
+@pytest.mark.parametrize(
+    ('body', 'status'),
+    [
+        ({'retention_ms': 3_600_000, 'cleanup_policy': 'compact'}, 204),
+        ({'retention_ms': 2_592_000_000, 'cleanup_policy': 'delete'}, 204),
+        ({'retention_ms': 3_599_999}, 400),
+        ({'retention_ms': 2_592_000_001}, 400),
+        ({'cleanup_policy': 'compact,delete'}, 400),
+    ],
+)
+def test_settings(alice: users.User, body: dict[str, Any], status: int) -> None:
+    path = f'/topics/{alice.namespace}.readings'
+    alice.put(path)
+    assert alice.put(path, body)[0] == status
 
 
 def test_what_a_topic_holds(alice: users.User) -> None:

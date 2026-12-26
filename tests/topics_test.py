@@ -11,7 +11,7 @@ import pytest
 from kafka.protocol import metadata
 
 from tests.contract import conftest
-from web_service import topics
+from web_service import core, topics
 
 
 @pytest.fixture
@@ -29,6 +29,25 @@ def test_broker_that_just_started_is_not_believed(
     monkeypatch.setattr(kafka_topics._admin._manager, 'send', know_nothing)
     with pytest.raises(kafka.errors.BrokerNotAvailableError):
         kafka_topics.all()
+
+
+def test_kafka_cleans_up_small_topics_too(
+    kafka_topics: topics.KafkaTopics,
+) -> None:
+    topic = f'team-{uuid.uuid4().hex[:8]}.readings'
+    kafka_topics.create(topic, 1, [])
+    kafka_topics.create(topic, None, [], core.MIN_RETENTION_MS, 'compact')
+    admin: Any = kafka_topics._admin
+    resource = kafka.admin.ConfigResource('TOPIC', topic)
+    changed = admin.describe_configs([resource])['topic'][topic]
+    assert {name: config['value'] for name, config in changed.items()} == {
+        'retention.ms': '3600000',
+        'segment.ms': '3600000',  # 7 days by default
+        'cleanup.policy': 'compact',
+        'max.compaction.lag.ms': '86400000',  # endless by default
+    }
+    with pytest.raises(kafka.errors.KafkaError, match='at least 1'):
+        kafka_topics.create(topic, None, [], -2)  # which no route lets through
 
 
 def test_group_is_found_after_it_moved_to_another_broker(
@@ -70,6 +89,17 @@ def test_refused_record_does_not_end_all_writes(
     with pytest.raises(kafka.errors.InvalidTimestampError):
         kafka_topics.produce(topic, [record | {'timestamp_ms': 2**62}])
     assert kafka_topics.produce(topic, [record])[0].offset == 0
+
+
+def test_record_without_a_key_gives_the_reason(
+    kafka_topics: topics.KafkaTopics,
+) -> None:
+    topic = f'team-{uuid.uuid4().hex[:8]}.states'
+    kafka_topics.create(topic, 1, [], None, 'compact')
+    records = [{'value': b'x', 'key': b'k', 'partition': 0}] * 100
+    records.append({'value': b'x', 'partition': 0})
+    with pytest.raises(kafka.errors.InvalidRecordError):
+        kafka_topics.produce(topic, records)
 
 
 def test_records_keep_their_order_when_sent_again(
