@@ -4,7 +4,7 @@ annotated-doc==0.0.7
     # via
     #   -c requirements.txt
     #   fastapi
-annotated-types==0.8.0
+annotated-types==0.9.0
     # via
     #   -c requirements.txt
     #   pydantic
@@ -16,14 +16,14 @@ anyio==4.16.0
     #   starlette
 ast-serialize==0.13.1
     # via mypy
-boto3==1.45.8
+boto3==1.45.9
     # via
     #   -c requirements.txt
     #   diaspora-service (pyproject.toml)
     #   moto
 boto3-stubs==1.45.8
     # via diaspora-service (pyproject.toml)
-botocore==1.45.8
+botocore==1.45.9
     # via
     #   -c requirements.txt
     #   boto3
@@ -72,7 +72,7 @@ docker==7.2.0
     # via moto
 execnet==2.1.2
     # via pytest-xdist
-fastapi==0.168.4
+fastapi==0.170.1
     # via
     #   -c requirements.txt
     #   diaspora-service (pyproject.toml)
