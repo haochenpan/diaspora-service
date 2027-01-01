@@ -2,15 +2,15 @@
 #    uv pip compile pyproject.toml --python-version 3.14 --python-platform x86_64-unknown-linux-gnu --exclude-newer 2026-12-25T00:00:00Z -o requirements.txt
 annotated-doc==0.0.7
     # via fastapi
-annotated-types==0.8.0
+annotated-types==0.9.0
     # via pydantic
 anyio==4.16.0
     # via
     #   fastapi
     #   starlette
-boto3==1.45.8
+boto3==1.45.9
     # via diaspora-service (pyproject.toml)
-botocore==1.45.8
+botocore==1.45.9
     # via
     #   boto3
     #   s3transfer
@@ -32,7 +32,7 @@ cryptography==51.0.1
     # via
     #   globus-sdk
     #   pyjwt
-fastapi==0.168.4
+fastapi==0.170.1
     # via diaspora-service (pyproject.toml)
 globus-sdk==4.11.0
     # via diaspora-service (pyproject.toml)
